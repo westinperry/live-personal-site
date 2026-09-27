@@ -18,7 +18,8 @@
     "db:migrate": "tsx scripts/migrate.ts",
     "db:seed": "tsx scripts/seed.ts",
     "admin:create": "tsx scripts/admin-create.ts",
-    "firebase:check": "tsx scripts/firebase-check.ts"
+    "firebase:check": "tsx scripts/firebase-check.ts",
+    "football:check": "tsx scripts/football-check.ts"
   },
   "dependencies": {
     "@sveltejs/adapter-node": "5.5.7",

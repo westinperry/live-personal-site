@@ -1249,12 +1249,15 @@ function activateTab(name) {
 }
 
 byId('connect-form').addEventListener('submit', async event => {
-  event.preventDefault(); setBusy(event.currentTarget, true); byId('page-error').textContent = '';
+  event.preventDefault();
+  // currentTarget is cleared when event dispatch ends, before the request resolves.
+  const form = event.currentTarget;
+  setBusy(form, true); byId('page-error').textContent = '';
   try {
     const data = await api('/api/fantasy/connect', { method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({identity: byId('sleeper-identity').value}) });
     renderLeaguePicker(data);
   } catch (error) { byId('page-error').textContent = error.message; }
-  finally { setBusy(event.currentTarget, false); }
+  finally { setBusy(form, false); }
 });
 byId('change-sleeper').addEventListener('click', () => show('connect-view'));
 byId('league-list').addEventListener('click', event => { const card = event.target.closest('[data-league]'); if (card) openLeague(card.dataset.league); });

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 
 // The browser exercises the real screen modules with deterministic provider fixtures.
 // Authentication and MySQL are tested separately without introducing a production auth bypass.
-const drafts = new Map(); let owner = 'one'; let conflict = false;
+const drafts = new Map(); let owner = 'one'; let conflict = false; let connecting = true; let connectFails = true;
 const players = [{ player_id: '1', name: 'First QB', position: 'QB', team: 'BUF', source: 'starter' },
   { player_id: '2', name: 'Second QB', position: 'QB', team: 'NE', source: 'opponent' }];
 const league = { league_id: '123', name: 'Test League', season: '2026', total_rosters: 2, status: 'in_season', roster_positions: ['QB'], scoring_settings: { pass_yd: .04 } };
@@ -25,6 +25,12 @@ const server = createServer(async (req, res) => {
       if (path === 'replay/catalog') return send({ periods: [] });
       if (path === 'query/schema') return send({ views: { analytics_records: ['id', 'name', 'stats'] } });
       if (path === 'query') return send({ columns: ['name', 'yards'], rows: [['First QB', 300]], elapsed_ms: 1, row_limit: 5000, truncated: false });
+      if (path === 'fantasy/connect') {
+        if (connectFails) return send({error: 'Football service is temporarily unavailable.'}, 503);
+        connecting = false;
+        return send({ connected: true, sleeper_user: { user_id: '100', display_name: 'Owner' }, nfl_state: { league_season: '2026' }, leagues: [league] });
+      }
+      if (path === 'fantasy/bootstrap' && connecting) return send({connected: false});
       if (path === 'fantasy/bootstrap') return send({ connected: true, sleeper_user: { user_id: '100', display_name: 'Owner' }, nfl_state: { league_season: '2026' }, leagues: [league] });
       if (path === 'fantasy/league') return send({ league, week: 3, sleeper_user: { user_id: '100' }, users: [], rosters: [], matchups: [], players: {}, nflverse: {}, prediction_setup: setup });
       if (path === 'fantasy/prediction-setup') return send(setup);
@@ -81,7 +87,17 @@ try {
   await mount('query'); await page.locator('#schema-list strong').waitFor();
   await page.locator('#run-query').click(); await page.getByText('First QB', { exact: true }).waitFor();
   await mount('replay'); await page.locator('#replay-status').filter({ hasText: 'No imported play-by-play' }).waitFor();
-  await mount('fantasy'); await page.getByText('Test League', { exact: true }).click();
+  await mount('fantasy');
+  await page.locator('#connect-view').waitFor({state: 'visible'});
+  await page.locator('#sleeper-identity').fill('example');
+  await page.locator('#connect-form button').click();
+  await page.locator('#page-error').filter({hasText: 'Football service is temporarily unavailable.'}).waitFor();
+  assert.equal(await page.locator('#connect-form button').isEnabled(), true);
+  assert.equal(await page.locator('#sleeper-identity').isEnabled(), true);
+  assert.deepEqual(errors, []);
+  connectFails = false;
+  await page.locator('#connect-form button').click();
+  await page.getByText('Test League', { exact: true }).click();
   await page.locator('[data-tab=predictions]').click();
   await page.locator('.prediction-card').first().waitFor();
   assert.deepEqual(await page.locator('#prediction-algorithm option').allTextContents(), ['Sleeper weekly projection']);

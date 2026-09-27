@@ -1,3 +1,4 @@
+import { diagnosticCode } from '$lib/server/football/diagnostics';
 import { error, json, isHttpError } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
 import { allowed, callService } from '$lib/server/football/service';
@@ -24,6 +25,7 @@ async function bodyJSON(request: Request) {
 }
 
 const handle: RequestHandler = async ({ locals, params, request, url }) => {
+  let stage = 'authorize';
   try {
     const user = locals.user;
     if (!user) error(401, 'Sign in to continue');
@@ -37,6 +39,7 @@ const handle: RequestHandler = async ({ locals, params, request, url }) => {
       if (!['GET', 'PUT'].includes(method)) error(405, 'Method not allowed');
       const season = Number(url.searchParams.get('season')), week = Number(url.searchParams.get('week'));
       if (!Number.isInteger(season) || season < 2000 || season > 2100 || !Number.isInteger(week) || week < 1 || week > 18) error(400, 'Invalid season or week');
+      stage = 'read-draft';
       if (method === 'GET') return json(await readDraft(user.id, season, week), { headers });
       const body = await bodyJSON(request);
       if (!Number.isInteger(body.revision) || body.revision < 0 || body.revision > 4294967294 ||
@@ -53,6 +56,7 @@ const handle: RequestHandler = async ({ locals, params, request, url }) => {
         const checked = await callService('bets/evaluate', 'POST', '', { season, week, legs, stake: body.stake, pricing: 'model' }, user, null);
         if (checked.status !== 200) return json(checked.data, { status: checked.status, headers });
       }
+      stage = 'write-draft';
       const revision = await writeDraft(user.id, season, week, { legs, stake: body.stake }, body.revision);
       if (revision === null) error(409, 'This draft changed in another tab. Reload before editing.');
       return json({ revision }, { headers });
@@ -60,17 +64,25 @@ const handle: RequestHandler = async ({ locals, params, request, url }) => {
     if (!allowed(path, method)) error(404, 'Unknown football endpoint');
     const body = method === 'POST' ? await bodyJSON(request) : null;
     if (path === 'fantasy/predictions' && (body.algorithm_id !== 'sleeper_weekly' || body.recommend_lineup)) error(400, 'Only Sleeper weekly projections are available');
+    stage = 'read-profile';
     const connection = path.startsWith('fantasy/') ? await profile(user.id) : null;
+    stage = 'football-service';
     const result = await callService(path, method, url.search, body, user, connection);
     if (path === 'fantasy/connect' && result.status === 200) {
+      stage = 'save-profile';
       await saveProfile(user.id, result.data);
+      stage = 'load-leagues';
       const home = await callService('fantasy/bootstrap', 'GET', '', null, user, result.data);
       return json(home.data, { status: home.status, headers });
     }
     return json(result.data, { status: result.status, headers });
   } catch (cause) {
     if (isHttpError(cause)) return json({ error: cause.body.message }, { status: cause.status, headers });
-    console.error('Football request failed');
+    const code = diagnosticCode(cause);
+    console.error('Football request failed', { stage, code });
+    if (code === 'ER_NO_SUCH_TABLE' || code === 'ER_BAD_FIELD_ERROR') {
+      return json({ error: 'Football account storage is not ready. Please contact the site owner.' }, { status: 503, headers });
+    }
     return json({ error: 'Football is temporarily unavailable. Please try again.' }, { status: 503, headers });
   }
 };

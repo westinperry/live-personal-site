@@ -1,3 +1,4 @@
+import { diagnosticCode } from './diagnostics';
 import { error } from '@sveltejs/kit';
 import type { SessionUser } from '$lib/server/auth/session';
 import type { Profile } from './repository';
@@ -15,10 +16,19 @@ export async function callService(path: string, method: string, query: string, b
   if (!allowed(path, method)) error(404, 'Unknown football endpoint');
   const origin = process.env.FOOTBALL_SERVICE_URL;
   const key = process.env.FOOTBALL_SERVICE_KEY;
-  if (!origin || !key || key.length < 32) error(503, 'Football service is not configured yet.');
-  const url = new URL(origin);
+  if (!origin || !key || key.length < 32) {
+    console.error('Football service check failed', { code: 'SERVICE_NOT_CONFIGURED' });
+    error(503, 'Football service is not configured yet.');
+  }
+  let url: URL;
+  try { url = new URL(origin); }
+  catch {
+    console.error('Football service check failed', { code: 'INVALID_SERVICE_URL' });
+    error(503, 'Football service configuration is invalid.');
+  }
   if (url.username || url.password || url.search || url.hash || url.pathname !== '/' ||
       (url.protocol !== 'https:' && !(url.protocol === 'http:' && ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)))) {
+    console.error('Football service check failed', { code: 'INVALID_SERVICE_URL' });
     error(503, 'Football service configuration is invalid.');
   }
   url.pathname = '/api/' + path;
@@ -29,7 +39,16 @@ export async function callService(path: string, method: string, query: string, b
       headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json',
         'X-Football-Identity': Buffer.from(JSON.stringify({ id: user.id, is_admin: user.isAdmin, ...profile })).toString('base64url') },
       body: method === 'POST' ? JSON.stringify(body ?? {}) : undefined });
-  } catch { error(503, 'Football service is temporarily unavailable.'); }
+  } catch (cause) {
+    console.error('Football service connection failed', { code: diagnosticCode(cause) });
+    error(503, 'Football service is temporarily unavailable.');
+  }
+  // An internal service credential failure is not a browser login failure.
+  if (response.status === 401 || response.status === 403) {
+    console.error('Football service check failed', { code: 'SERVICE_AUTH_REJECTED' });
+    await response.body?.cancel();
+    error(503, 'Football service authentication is not configured correctly.');
+  }
   if (!response.headers.get('content-type')?.includes('application/json')) error(502, 'Invalid football service response');
   // Bound upstream responses while streaming, including chunked replies.
   const reader = response.body?.getReader();
