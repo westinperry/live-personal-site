@@ -104,7 +104,7 @@ To replace demo photography, sign in at `/admin`, upload your photographs, choos
 | `MAX_UPLOAD_MB` | Maximum upload size per file |
 | `SESSION_COOKIE_NAME` | Session cookie name |
 | `PUBLIC_FIREBASE_API_KEY` | Firebase Web app API key |
-| `PUBLIC_FIREBASE_AUTH_DOMAIN` | Legacy setting; login now uses the current site host |
+| `PUBLIC_FIREBASE_AUTH_DOMAIN` | Hosted Firebase auth domain for HTTP local development |
 | `PUBLIC_FIREBASE_PROJECT_ID` | Firebase project ID (client and server) |
 | `FIREBASE_CLIENT_EMAIL` | Server-only service account email |
 | `FIREBASE_PRIVATE_KEY` | Server-only service account private key |
@@ -142,21 +142,30 @@ redirect and exchanges the ID token for the existing server session. No email
 fallback or popup-setting changes are required.
 
 The app serves `/__/auth/*` through a fixed Firebase upstream in the server hook.
+It also serves `/__/firebase/init.json` from an explicit allowlist of public
+Firebase settings; Firebase Hosting may not provide that endpoint.
 The Firebase client uses the current site's host as `authDomain`, keeping the
 helper and redirect storage on the same origin for Safari and other browsers
-that restrict third-party storage. `PUBLIC_FIREBASE_AUTH_DOMAIN` is no longer
-used by the login component.
+that restrict third-party storage. `PUBLIC_FIREBASE_AUTH_DOMAIN` is used for HTTP local development, where Google
+sign-in uses a popup with the hosted Firebase helper. Production HTTPS uses the
+current host and supports redirects.
 
 Before deploying this flow:
 
 - Add `westinperry.com` to Firebase Authentication's authorized domains.
 - Add `https://westinperry.com/__/auth/handler` to the existing Google OAuth web
   client's authorized redirect URIs. Add the corresponding URI for any other
-  host used to sign in (including local development).
-- Ensure Hostinger forwards `/__/auth/*` to this Node app and does not cache it.
+  HTTPS host used to sign in. For HTTP localhost, authorize `localhost` in
+  Firebase and keep the hosted Firebase handler URI registered with Google.
+- Ensure Hostinger forwards `/__/auth/*` and `/__/firebase/init.json` to this Node app and does not cache them.
 - Keep `PUBLIC_FIREBASE_API_KEY` and `PUBLIC_FIREBASE_PROJECT_ID` configured in
   Hostinger. The server still needs the Firebase Admin credentials.
 
 The `auth.westinperry.com` Hosting subdomain can remain configured, but this flow
 uses the main website's auth handler. DNS changes for that subdomain do not
 replace the Google OAuth URI registration above.
+
+HTTP development cannot serve Firebase’s HTTPS-only helper on the same origin.
+Use `PUBLIC_FIREBASE_AUTH_DOMAIN=personal-website-751b9.firebaseapp.com` locally.
+To test mobile redirects locally, run a trusted HTTPS development server and
+register its handler URI; ordinary HTTP development uses popup sign-in.

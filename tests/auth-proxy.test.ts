@@ -20,3 +20,15 @@ it('fails closed when Firebase is unavailable', async () => {
   const url = new URL('https://westinperry.com/__/auth/iframe');
   expect((await proxyFirebaseAuth(new Request(url), url, vi.fn().mockRejectedValue(new Error('network')))).status).toBe(502);
 });
+it('serves same-origin public config even when Firebase Hosting has no init.json', async () => {
+  vi.stubEnv('PUBLIC_FIREBASE_PROJECT_ID', 'personal-website-751b9');
+  vi.stubEnv('PUBLIC_FIREBASE_API_KEY', 'public-test-key');
+  vi.stubEnv('FIREBASE_PRIVATE_KEY', 'must-not-be-exposed');
+  const url = new URL('https://westinperry.com/__/firebase/init.json');
+  const fetcher = vi.fn();
+  const response = await proxyFirebaseAuth(new Request(url), url, fetcher);
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({ apiKey: 'public-test-key', projectId: 'personal-website-751b9', authDomain: 'westinperry.com' });
+  expect(response.headers.get('cache-control')).toBe('no-store');
+  expect(fetcher).not.toHaveBeenCalled();
+});

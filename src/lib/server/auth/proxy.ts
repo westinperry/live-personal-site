@@ -3,6 +3,14 @@ export async function proxyFirebaseAuth(request: Request, url: URL, fetcher: typ
   if (!['GET', 'POST'].includes(request.method)) return new Response('Method not allowed', { status: 405 });
   const project = process.env.PUBLIC_FIREBASE_PROJECT_ID;
   if (!project || !/^[a-z0-9-]+$/.test(project)) return new Response('Authentication unavailable', { status: 503 });
+  if (url.pathname === '/__/firebase/init.json') {
+    const apiKey = process.env.PUBLIC_FIREBASE_API_KEY;
+    if (!apiKey) return new Response('Authentication unavailable', { status: 503 });
+    // This endpoint contains only public Web SDK configuration, never Admin credentials.
+    return Response.json({ apiKey, projectId: project, authDomain: url.host }, {
+      headers: { 'cache-control': 'no-store' }
+    });
+  }
   const upstream = new URL(`https://${project}.firebaseapp.com`);
   upstream.pathname = url.pathname;
   upstream.search = url.search;

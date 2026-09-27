@@ -3,7 +3,7 @@ import type { Handle } from '@sveltejs/kit';
 import { validateSession } from '$lib/server/auth/session';
 
 export const handle: Handle = async ({ event, resolve }) => {
-  if (event.url.pathname.startsWith('/__/auth/')) return proxyFirebaseAuth(event.request, event.url);
+  if (event.url.pathname.startsWith('/__/auth/') || event.url.pathname === '/__/firebase/init.json') return proxyFirebaseAuth(event.request, event.url);
   try { event.locals.user = await validateSession(event.cookies); }
   catch { event.locals.user = null; }
   event.locals.admin = event.locals.user?.isAdmin ? event.locals.user : null;

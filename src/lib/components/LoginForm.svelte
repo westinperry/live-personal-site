@@ -1,6 +1,7 @@
 <script lang="ts">
   import { applyAction, deserialize, enhance } from '$app/forms';
   import { env } from '$env/dynamic/public';
+  import { browserAuthConfig } from '$lib/auth/browser-config';
   import { onMount } from 'svelte';
   import type { SubmitFunction } from '@sveltejs/kit';
   import type { Auth } from 'firebase/auth';
@@ -9,6 +10,7 @@
   let busy = $state<'password' | 'google' | 'signup' | null>(null);
   let emailMode = $state<'password' | 'signup'>('password');
   let loginError = $state('');
+  let redirectSupported = false;
   const redirectKey = 'google-sign-in-pending';
   let client = $state<{ auth: Auth; sdk: typeof import('firebase/auth') } | null>(null);
 
@@ -20,10 +22,13 @@
         const [{ initializeApp, getApps }, sdk] = await Promise.all([
           import('firebase/app'), import('firebase/auth')
         ]);
+        const config = browserAuthConfig(window.location.protocol, window.location.host, env.PUBLIC_FIREBASE_PROJECT_ID, env.PUBLIC_FIREBASE_AUTH_DOMAIN);
+        redirectSupported = config.redirectSupported;
         const existing = getApps().find((app) => app.name === 'site-auth');
         const app = existing ?? initializeApp({ apiKey: env.PUBLIC_FIREBASE_API_KEY,
-          authDomain: window.location.host, projectId: env.PUBLIC_FIREBASE_PROJECT_ID }, 'site-auth');
+          authDomain: config.authDomain, projectId: env.PUBLIC_FIREBASE_PROJECT_ID }, 'site-auth');
         const auth = existing ? sdk.getAuth(app) : sdk.initializeAuth(app, { persistence: sdk.inMemoryPersistence, popupRedirectResolver: sdk.browserPopupRedirectResolver });
+        if (mounted) { client = { auth, sdk }; busy = 'google'; }
         const result = await sdk.getRedirectResult(auth);
         const pending = sessionStorage.getItem(redirectKey);
         sessionStorage.removeItem(redirectKey);
@@ -46,6 +51,8 @@
         if (mounted) client = { auth, sdk };
       } catch {
         if (mounted) loginError = 'Sign-in is temporarily unavailable. Please reload and try again.';
+      } finally {
+        if (mounted) busy = null;
       }
     }
     void initialize();
@@ -53,6 +60,7 @@
   });
 
   async function redirectToGoogle(auth: Auth, sdk: typeof import('firebase/auth')) {
+    if (!redirectSupported) throw new Error('Redirect sign-in requires HTTPS.');
     sessionStorage.setItem(redirectKey, 'true');
     const provider = new sdk.GoogleAuthProvider();
     provider.setCustomParameters({ prompt: 'select_account' });
@@ -72,7 +80,7 @@
       busy = method;
       const { auth, sdk } = client;
       try {
-        if (method === 'google' && (/Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+        if (method === 'google' && redirectSupported && (/Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
           (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1))) {
           cancel();
           await redirectToGoogle(auth, sdk);
@@ -102,6 +110,10 @@
         if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
           loginError = 'Google sign-in was canceled. Please try again.';
         } else if (code === 'auth/popup-blocked') {
+          if (!redirectSupported) {
+            loginError = 'The sign-in window was blocked. To test redirect sign-in locally, use an HTTPS development server.';
+            return;
+          }
           busy = 'google';
           try { await redirectToGoogle(auth, sdk); }
           catch { busy = null; loginError = 'Unable to start Google sign-in. Please try again.'; }

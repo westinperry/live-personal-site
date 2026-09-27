@@ -17,7 +17,15 @@ export const actions: Actions = {
     if (typeof token !== 'string' || !token || token.length > 16384) return fail(400, { loginError: 'Unable to sign in.' });
     let user;
     try { user = await createSession(token, cookies); }
-    catch { recordFailure(key); return fail(400, { loginError: 'Unable to sign in. Please try again.' }); }
+    catch (error) {
+      const code = typeof error === 'object' && error !== null && 'code' in error ? error.code : '';
+      // Log an error code only: errors may otherwise contain tokens, keys, or SQL values.
+      console.error('Login session exchange failed', {
+        code: typeof code === 'string' && /^[a-zA-Z0-9_/-]{1,80}$/.test(code) ? code : 'unclassified'
+      });
+      recordFailure(key);
+      return fail(400, { loginError: 'Unable to sign in. Please try again.' });
+    }
     clearFailures(key);
     redirect(303, user.isAdmin ? '/admin' : '/');
   },
