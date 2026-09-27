@@ -1,6 +1,6 @@
 # westinperry.com
 
-A server-rendered personal archive built with SvelteKit, Svelte 5, TypeScript, MySQL 8, and the Node adapter. Public pages contain photographs, a short Now page, an archival Log, and a personal About page. `/admin` is a server-authenticated editor for all site content.
+A server-rendered personal archive built with SvelteKit, Svelte 5, TypeScript, MySQL 8, and the Node adapter. Public pages contain photographs, an archival Log, and a personal About page. Navigation is Photos, Log, About, and a Tools dropdown with blank Budget (`/tools/budget`) and Football (`/tools/football`) pages. `/admin` is a server-authenticated editor for all site content.
 
 ## Prerequisites
 
@@ -9,6 +9,8 @@ A server-rendered personal archive built with SvelteKit, Svelte 5, TypeScript, M
 - Docker with Docker Compose (for the local MySQL database)
 
 ## Local setup
+
+Configure Firebase Authentication using the steps below before running `admin:create`.
 
 ```bash
 cp .env.example .env
@@ -50,23 +52,32 @@ Connection configuration supports either `DATABASE_URL` or the separate `DB_HOST
 
 ## Admin and authentication
 
-Create or replace an administrator interactively:
+Firebase Authentication handles email/password and Google login. Hostinger continues to run SvelteKit, MySQL, image storage, authorization, and all content reads and writes. No Firestore, Firebase Storage, or Firebase Hosting is used. Firebase stores authentication account information (including email and password credentials).
 
-```bash
-npm run admin:create
-```
+### Firebase and Hostinger setup
 
-Passwords must have at least 12 characters plus uppercase, lowercase, and a number. They are hashed with bcrypt and never logged. To generate only a bcrypt hash for a manual phpMyAdmin insert:
+1. Create a Firebase project and register a Web app. Enable Authentication > Sign-in method > Email/Password. Analytics is optional and unused by this app.
+2. Add your production domain under Authentication > Settings > Authorized domains. Add `localhost` separately for local development.
+3. The example configuration contains the Web app settings for `personal-website-751b9`. Set `PUBLIC_FIREBASE_API_KEY`, `PUBLIC_FIREBASE_AUTH_DOMAIN`, and `PUBLIC_FIREBASE_PROJECT_ID` on Hostinger and in your local `.env`.
+4. Create a service account key under Project settings > Service accounts. Store its `client_email` and `private_key` in the server-only `FIREBASE_CLIENT_EMAIL` and `FIREBASE_PRIVATE_KEY` environment variables. Literal `\n` sequences in the key are supported. Never commit the key or put it in a `PUBLIC_` variable.
+5. Run `npm run db:migrate` against the intended Hostinger database before starting the updated app.
+6. Create your user in Firebase Authentication > Users, then run `npm run admin:create` with the same Firebase and database environment. Paste the Firebase user's UID when prompted. This explicitly grants editor access in MySQL. Repeat for other trusted administrators.
+7. For Google login, enable Authentication > Sign-in method > Google and choose a project support email. The login page includes a **Sign in with Google** button. For a new Google account, sign in once to create its Firebase user, then copy its UID from Authentication > Users and run `npm run admin:create`. Google users can log in immediately as ordinary users. Run the admin command only for people who should edit content. Allow popups in your browser and authorize the exact hostname you use locally (`localhost` or `127.0.0.1`).
+8. Build and restart the app, then sign in at `/login`. Verify ordinary-user login/logout and admin-only editor/private media access before switching production traffic.
 
-```bash
-npm run admin:hash
-```
+The browser signs in with Firebase using memory-only persistence, sends an ID token to the same-origin SvelteKit login action, and clears its Firebase state. The server checks revocation and recent authentication, creates or updates a MySQL user by verified Firebase UID, and issues a Firebase session cookie. New users default to ordinary users; login never grants admin permissions. Cookies are HttpOnly, SameSite=Lax, Secure in production, and expire after 14 days. MySQL stores only a SHA-256 hash of each session cookie. Requests validate both Firebase revocation status and the local session/user record and current admin flag. Logout deletes the local session, preventing reuse of that cookie. Setting a user's `is_admin` flag to false removes editor access on their next request while preserving their login. Disabling the Firebase user or revoking their refresh tokens also invalidates access.
 
-The hash is written to stdout; prompts are written to the terminal separately. Avoid passing the optional password argument on shared systems because shell histories and process listings may expose it.
+The session exchange has basic per-process throttling; Firebase handles credential attempts. Keep SvelteKit's default CSRF origin checks enabled. On Hostinger configure `ORIGIN` to the canonical HTTPS site URL so the reverse proxy and login origin checks agree. Firebase outages fail closed for protected requests; public content without an auth cookie does not contact Firebase.
 
-Login is checked entirely on the server with a generic failure message and basic per-address/email throttling. Session cookies are HttpOnly, SameSite=Lax, Secure in production, and expire after 14 days. The browser receives a random 256-bit token; MySQL stores only its SHA-256 hash. Every request validates the session against its expiry. Logout deletes both the row and cookie. Admin responses use `private, no-store` caching.
+### Users and administrator permissions
 
-The local test account created during development verification is intentionally not part of a migration or seed; create your own with `npm run admin:create`.
+Any valid Firebase user can sign in at `/login`. Google is the primary login option and creates a Firebase account on first use. Expand **See other options** to sign in with email/password or choose **Create an account**. Email signup checks password confirmation, creates the Firebase account, and signs the user in through the same server session flow. Firebase enforces the project password policy. All new users receive ordinary-user permissions. Ordinary users see **Log out** in the header. Administrators also see **Admin** and can open `/admin`.
+
+MySQL `users` stores a unique Firebase UID, email, timestamps, and `is_admin` (false by default). `user_sessions` stores session hashes and expiry. No password hashes are stored. Email is profile data, not an authorization key; matching another user's email never transfers permissions. `npm run admin:create` grants editor access to the specified Firebase UID, creating the local user if needed. Only run it for trusted editors.
+
+Run `npm run db:migrate` before starting the updated app. Migration `005_user_accounts.sql` renames the account/session tables and preserves existing administrators and sessions. New accounts default to ordinary users. Earlier migrations remain as database history. Signed-out visitors requesting `/admin` go to `/login`; signed-in ordinary users receive HTTP 403. All editor mutations and private media access require admin permission on the server.
+
+See [Firebase session cookies](https://firebase.google.com/docs/auth/admin/manage-cookies).
 
 ## Photo storage
 
@@ -92,6 +103,12 @@ To replace demo photography, sign in at `/admin`, upload your photographs, choos
 | `UPLOAD_DIR` | Persistent image-object directory |
 | `MAX_UPLOAD_MB` | Maximum upload size per file |
 | `SESSION_COOKIE_NAME` | Session cookie name |
+| `PUBLIC_FIREBASE_API_KEY` | Firebase Web app API key |
+| `PUBLIC_FIREBASE_AUTH_DOMAIN` | Firebase Web app auth domain |
+| `PUBLIC_FIREBASE_PROJECT_ID` | Firebase project ID (client and server) |
+| `FIREBASE_CLIENT_EMAIL` | Server-only service account email |
+| `FIREBASE_PRIVATE_KEY` | Server-only service account private key |
+| `ORIGIN` | Canonical production HTTPS origin for adapter-node |
 
 Never commit `.env`, production credentials, hashes, or tokens.
 
@@ -110,7 +127,7 @@ Docker Compose is development-only. Production contains no localhost-only client
 
 - `src/routes` — public pages, protected admin, and controlled media endpoint
 - `src/lib/server/repositories` — SQL boundary, including explicit public filters
-- `src/lib/server/auth` — bcrypt, token sessions, and login throttling
+- `src/lib/server/auth` — Firebase verification, token sessions, and login throttling
 - `src/lib/server/storage` — replaceable local object storage
 - `database/migrations` — ordered database changes
 - `scripts` — migration, seed, and admin utilities

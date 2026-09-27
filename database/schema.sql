@@ -7,22 +7,23 @@ CREATE TABLE schema_migrations (
   applied_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE admin_users (
+CREATE TABLE users (
   id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-  email VARCHAR(255) NOT NULL UNIQUE,
-  password_hash VARCHAR(255) NOT NULL,
+  email VARCHAR(255) NULL,
+  is_admin BOOLEAN NOT NULL DEFAULT FALSE,
+  firebase_uid VARCHAR(128) CHARACTER SET ascii COLLATE ascii_bin NOT NULL UNIQUE,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE admin_sessions (
+CREATE TABLE user_sessions (
   id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   user_id BIGINT UNSIGNED NOT NULL,
   token_hash CHAR(64) NOT NULL UNIQUE,
   expires_at DATETIME NOT NULL,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   INDEX idx_sessions_expiry (expires_at),
-  CONSTRAINT fk_sessions_user FOREIGN KEY (user_id) REFERENCES admin_users(id) ON DELETE CASCADE
+  CONSTRAINT fk_sessions_user FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE albums (
@@ -118,5 +119,9 @@ INSERT INTO about_links (label,url,sort_order) VALUES
   ('X','https://x.com/home',2),
   ('LinkedIn','https://www.linkedin.com/in/westin-perry-2a9750285/',3);
 INSERT INTO schema_migrations (name) VALUES ('002_social_links.sql');
+
+INSERT INTO schema_migrations (name) VALUES ('003_firebase_auth.sql');
+INSERT INTO schema_migrations (name) VALUES ('004_remove_legacy_auth.sql');
+INSERT INTO schema_migrations (name) VALUES ('005_user_accounts.sql');
 
 SET FOREIGN_KEY_CHECKS = 1;

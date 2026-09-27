@@ -1,7 +1,7 @@
 import {test,expect} from '@playwright/test';
 
 test('every public page begins with one viewport-height opening screen',async({page})=>{
-  const pages=[['/','home-content'],['/now','now-content'],['/photos','photo-gallery'],['/log','log-content'],['/about','about-content']];
+  const pages=[['/','home-content'],['/photos','photo-gallery'],['/log','log-content'],['/about','about-content']];
   for(const viewport of [{width:1280,height:800},{width:500,height:800}]){
     await page.setViewportSize(viewport);
     for(const [route,target] of pages){
@@ -28,15 +28,15 @@ test('public archive and inline photo gallery render accessibly',async({page})=>
   await page.goto('/');
   await expect(page.getByRole('heading',{name:'Westin Perry'})).toBeVisible();
   await expect(page.locator('.site-header .wordmark')).toBeVisible();
-  await expect(page.getByRole('link',{name:'Private'})).toHaveCount(0);
+  await expect(page.getByRole('navigation',{name:'Main navigation'}).getByRole('link',{name:'Log in',exact:true})).toBeVisible();
   await expect(page.locator('.photo-grid figure')).toHaveCount(3);
   const headerHeight=await page.locator('.site-header').evaluate((node)=>node.getBoundingClientRect().height);
   const heroHeight=await page.locator('.hero').evaluate((node)=>node.getBoundingClientRect().height);
   expect(Math.abs(heroHeight-(900-headerHeight))).toBeLessThan(2);
   expect(await page.locator('.photo-grid').first().evaluate((node)=>getComputedStyle(node).gridTemplateColumns.split(' ').length)).toBe(3);
   await expect(page.locator('.hero')).toHaveAttribute('data-hydrated','true');
-  for(let click=0;click<6;click++)await page.locator('.secret-entry').click();
-  await expect(page).toHaveURL(/\/admin$/);
+  await page.getByRole('navigation',{name:'Main navigation'}).getByRole('link',{name:'Log in',exact:true}).click();
+  await expect(page).toHaveURL(/\/login$/);
   await expect(page.getByRole('heading',{name:'Welcome back.'})).toBeVisible();
 
   await page.setViewportSize({width:1368,height:796});
