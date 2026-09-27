@@ -52,13 +52,13 @@ Connection configuration supports either `DATABASE_URL` or the separate `DB_HOST
 
 ## Admin and authentication
 
-Firebase Authentication handles email/password and Google login. Hostinger continues to run SvelteKit, MySQL, image storage, authorization, and all content reads and writes. No Firestore, Firebase Storage, or Firebase Hosting is used. Firebase stores authentication account information (including email and password credentials).
+Firebase Authentication handles email/password and Google login. Hostinger continues to run SvelteKit, MySQL, image storage, authorization, and all content reads and writes. No Firestore or Firebase Storage is used. Firebase Hosting can serve the optional custom auth subdomain. Firebase stores authentication account information (including email and password credentials).
 
 ### Firebase and Hostinger setup
 
 1. Create a Firebase project and register a Web app. Enable Authentication > Sign-in method > Email/Password. Analytics is optional and unused by this app.
 2. Add your production domain under Authentication > Settings > Authorized domains. Add `localhost` separately for local development.
-3. The example configuration contains the Web app settings for `personal-website-751b9`. Set `PUBLIC_FIREBASE_API_KEY`, `PUBLIC_FIREBASE_AUTH_DOMAIN`, and `PUBLIC_FIREBASE_PROJECT_ID` on Hostinger and in your local `.env`.
+3. The example configuration contains the Web app settings for `personal-website-751b9`. Set `PUBLIC_FIREBASE_API_KEY` and `PUBLIC_FIREBASE_PROJECT_ID` on Hostinger and in your local `.env`. See the mobile sign-in setup below for the same-origin auth handler.
 4. Create a service account key under Project settings > Service accounts. Store its `client_email` and `private_key` in the server-only `FIREBASE_CLIENT_EMAIL` and `FIREBASE_PRIVATE_KEY` environment variables. Literal `\n` sequences in the key are supported. Never commit the key or put it in a `PUBLIC_` variable.
 5. Run `npm run db:migrate` against the intended Hostinger database before starting the updated app.
 6. Create your user in Firebase Authentication > Users, then run `npm run admin:create` with the same Firebase and database environment. Paste the Firebase user's UID when prompted. This explicitly grants editor access in MySQL. Repeat for other trusted administrators.
@@ -104,7 +104,7 @@ To replace demo photography, sign in at `/admin`, upload your photographs, choos
 | `MAX_UPLOAD_MB` | Maximum upload size per file |
 | `SESSION_COOKIE_NAME` | Session cookie name |
 | `PUBLIC_FIREBASE_API_KEY` | Firebase Web app API key |
-| `PUBLIC_FIREBASE_AUTH_DOMAIN` | Firebase Web app auth domain |
+| `PUBLIC_FIREBASE_AUTH_DOMAIN` | Legacy setting; login now uses the current site host |
 | `PUBLIC_FIREBASE_PROJECT_ID` | Firebase project ID (client and server) |
 | `FIREBASE_CLIENT_EMAIL` | Server-only service account email |
 | `FIREBASE_PRIVATE_KEY` | Server-only service account private key |
@@ -133,3 +133,30 @@ Docker Compose is development-only. Production contains no localhost-only client
 - `scripts` — migration, seed, and admin utilities
 - `tests` — Vitest security units and Playwright critical flows
 - `static/demo` — generated development-only seed photographs
+
+### Google sign-in on mobile
+
+Google sign-in uses a full-page redirect on phones and tablets, and falls back to
+that flow if a desktop popup is blocked. The browser finishes the Firebase
+redirect and exchanges the ID token for the existing server session. No email
+fallback or popup-setting changes are required.
+
+The app serves `/__/auth/*` through a fixed Firebase upstream in the server hook.
+The Firebase client uses the current site's host as `authDomain`, keeping the
+helper and redirect storage on the same origin for Safari and other browsers
+that restrict third-party storage. `PUBLIC_FIREBASE_AUTH_DOMAIN` is no longer
+used by the login component.
+
+Before deploying this flow:
+
+- Add `westinperry.com` to Firebase Authentication's authorized domains.
+- Add `https://westinperry.com/__/auth/handler` to the existing Google OAuth web
+  client's authorized redirect URIs. Add the corresponding URI for any other
+  host used to sign in (including local development).
+- Ensure Hostinger forwards `/__/auth/*` to this Node app and does not cache it.
+- Keep `PUBLIC_FIREBASE_API_KEY` and `PUBLIC_FIREBASE_PROJECT_ID` configured in
+  Hostinger. The server still needs the Firebase Admin credentials.
+
+The `auth.westinperry.com` Hosting subdomain can remain configured, but this flow
+uses the main website's auth handler. DNS changes for that subdomain do not
+replace the Google OAuth URI registration above.

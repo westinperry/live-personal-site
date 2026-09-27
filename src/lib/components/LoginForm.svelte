@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { enhance } from '$app/forms';
+  import { applyAction, deserialize, enhance } from '$app/forms';
   import { env } from '$env/dynamic/public';
   import { onMount } from 'svelte';
   import type { SubmitFunction } from '@sveltejs/kit';
@@ -9,6 +9,7 @@
   let busy = $state<'password' | 'google' | 'signup' | null>(null);
   let emailMode = $state<'password' | 'signup'>('password');
   let loginError = $state('');
+  const redirectKey = 'google-sign-in-pending';
   let client = $state<{ auth: Auth; sdk: typeof import('firebase/auth') } | null>(null);
 
   // Load before a click so the Google popup opens within the user gesture.
@@ -21,8 +22,27 @@
         ]);
         const existing = getApps().find((app) => app.name === 'site-auth');
         const app = existing ?? initializeApp({ apiKey: env.PUBLIC_FIREBASE_API_KEY,
-          authDomain: env.PUBLIC_FIREBASE_AUTH_DOMAIN, projectId: env.PUBLIC_FIREBASE_PROJECT_ID }, 'site-auth');
-        const auth = existing ? sdk.getAuth(app) : sdk.initializeAuth(app, { persistence: sdk.inMemoryPersistence });
+          authDomain: window.location.host, projectId: env.PUBLIC_FIREBASE_PROJECT_ID }, 'site-auth');
+        const auth = existing ? sdk.getAuth(app) : sdk.initializeAuth(app, { persistence: sdk.inMemoryPersistence, popupRedirectResolver: sdk.browserPopupRedirectResolver });
+        const result = await sdk.getRedirectResult(auth);
+        const pending = sessionStorage.getItem(redirectKey);
+        sessionStorage.removeItem(redirectKey);
+        if (result) {
+          if (mounted) busy = 'google';
+          try {
+            const formData = new FormData();
+            formData.set('idToken', await result.user.getIdToken());
+            const response = await fetch('/login?/login', {
+              method: 'POST', body: formData, headers: { 'x-sveltekit-action': 'true', accept: 'application/json' }
+            });
+            await applyAction(deserialize(await response.text()));
+          } finally {
+            await sdk.signOut(auth);
+            if (mounted) busy = null;
+          }
+        } else if (pending && mounted) {
+          loginError = 'Google sign-in was not completed. Please try again.';
+        }
         if (mounted) client = { auth, sdk };
       } catch {
         if (mounted) loginError = 'Sign-in is temporarily unavailable. Please reload and try again.';
@@ -31,6 +51,14 @@
     void initialize();
     return () => { mounted = false; };
   });
+
+  async function redirectToGoogle(auth: Auth, sdk: typeof import('firebase/auth')) {
+    sessionStorage.setItem(redirectKey, 'true');
+    const provider = new sdk.GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: 'select_account' });
+    try { await sdk.signInWithRedirect(auth, provider); }
+    catch (error) { sessionStorage.removeItem(redirectKey); throw error; }
+  }
 
   function login(method: 'password' | 'google' | 'signup'): SubmitFunction {
     return async ({ formData, cancel }) => {
@@ -44,6 +72,12 @@
       busy = method;
       const { auth, sdk } = client;
       try {
+        if (method === 'google' && (/Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+          (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1))) {
+          cancel();
+          await redirectToGoogle(auth, sdk);
+          return;
+        }
         try {
           const provider = new sdk.GoogleAuthProvider();
           provider.setCustomParameters({ prompt: 'select_account' });
@@ -68,7 +102,9 @@
         if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
           loginError = 'Google sign-in was canceled. Please try again.';
         } else if (code === 'auth/popup-blocked') {
-          loginError = 'Allow popups for this site, then try Google sign-in again.';
+          busy = 'google';
+          try { await redirectToGoogle(auth, sdk); }
+          catch { busy = null; loginError = 'Unable to start Google sign-in. Please try again.'; }
         } else if (code === 'auth/account-exists-with-different-credential') {
           loginError = 'This email already uses another sign-in method. Sign in with that method.';
         } else if (code === 'auth/email-already-in-use') {
