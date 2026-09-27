@@ -19,9 +19,11 @@ export const actions: Actions = {
     try { user = await createSession(token, cookies); }
     catch (error) {
       const code = typeof error === 'object' && error !== null && 'code' in error ? error.code : '';
+      const stage = typeof error === 'object' && error !== null && 'stage' in error ? error.stage : '';
       // Log an error code only: errors may otherwise contain tokens, keys, or SQL values.
       console.error('Login session exchange failed', {
-        code: typeof code === 'string' && /^[a-zA-Z0-9_/-]{1,80}$/.test(code) ? code : 'unclassified'
+        code: typeof code === 'string' && /^[a-zA-Z0-9_/-]{1,80}$/.test(code) ? code : 'unclassified',
+        stage: typeof stage === 'string' && /^[a-z-]{1,40}$/.test(stage) ? stage : 'unknown'
       });
       recordFailure(key);
       return fail(400, { loginError: 'Unable to sign in. Please try again.' });

@@ -39,7 +39,7 @@ describe('Firebase sessions with Hostinger authorization', () => {
   });
   it('rejects invalid tokens before querying MySQL', async () => {
     mocks.verifyIdToken.mockRejectedValue(new Error('invalid'));
-    await expect(createSession('forged', asCookies(cookies()))).rejects.toThrow();
+    await expect(createSession('forged', asCookies(cookies()))).rejects.toMatchObject({ stage: 'verify-token', code: 'unclassified' });
     expect(mocks.rows).not.toHaveBeenCalled();
   });
   it.each([600, -600, NaN])('rejects authentication age %s', async (age) => {
@@ -78,4 +78,13 @@ describe('Firebase sessions with Hostinger authorization', () => {
     expect(mocks.execute).toHaveBeenCalledWith(expect.stringContaining('DELETE'), [tokenHash('signed-session')]);
     expect(jar.delete).toHaveBeenCalled();
   });
+});
+
+it('identifies database failures without including database details in diagnostic fields', async () => {
+  mocks.execute.mockRejectedValue(Object.assign(new Error('private SQL detail'), { code: 'ER_NO_SUCH_TABLE' }));
+  await expect(createSession('id-token', asCookies(cookies()))).rejects.toMatchObject({ stage: 'upsert-user', code: 'ER_NO_SUCH_TABLE' });
+});
+it('identifies a missing user record', async () => {
+  mocks.rows.mockResolvedValue([]);
+  await expect(createSession('id-token', asCookies(cookies()))).rejects.toMatchObject({ stage: 'read-user', code: 'auth/user-record-missing' });
 });

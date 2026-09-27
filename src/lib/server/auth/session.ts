@@ -17,24 +17,41 @@ export const cookieName = () => process.env.SESSION_COOKIE_NAME ?? 'westin_sessi
 export const tokenHash = (token: string) => createHash('sha256').update(token).digest('hex');
 
 export async function createSession(idToken: string, cookies: Cookies) {
-  const auth = firebaseAuth();
-  const identity = await auth.verifyIdToken(idToken, true);
-  const age = Date.now() / 1000 - identity.auth_time;
-  if (!Number.isFinite(age) || age < 0 || age > 300) throw new Error('Sign in again.');
-  // Only Firebase's verified UID identifies a user. Login never changes permissions.
-  await execute(`INSERT INTO users(firebase_uid,email) VALUES(?,?)
-    ON DUPLICATE KEY UPDATE email=VALUES(email)`, [identity.uid, identity.email ?? null]);
-  const users = await rows<UserRow>('SELECT id,email,is_admin FROM users WHERE firebase_uid=?', [identity.uid]);
-  if (!users[0]) throw new Error('Unable to create user account.');
-  const token = await auth.createSessionCookie(idToken, { expiresIn: EXPIRES_IN });
-  const expires = new Date(Date.now() + EXPIRES_IN);
-  // Keep a local session record so logout invalidates this session immediately.
-  await destroySession(cookies);
-  await execute('INSERT INTO user_sessions (user_id,token_hash,expires_at) VALUES(?,?,?)',
-    [users[0].id, tokenHash(token), expires]);
-  cookies.set(cookieName(), token, { path: '/', httpOnly: true, sameSite: 'lax',
-    secure: process.env.NODE_ENV === 'production', expires });
-  return asUser(users[0], identity.name);
+  let stage = 'initialize-admin';
+  try {
+    const auth = firebaseAuth();
+    stage = 'verify-token';
+    const identity = await auth.verifyIdToken(idToken, true);
+    stage = 'check-auth-age';
+    const age = Date.now() / 1000 - identity.auth_time;
+    if (!Number.isFinite(age) || age < 0 || age > 300) throw Object.assign(new Error('Sign in again.'), { code: 'auth/recent-sign-in-required' });
+    stage = 'upsert-user';
+    // Only Firebase's verified UID identifies a user. Login never changes permissions.
+    await execute(`INSERT INTO users(firebase_uid,email) VALUES(?,?)
+      ON DUPLICATE KEY UPDATE email=VALUES(email)`, [identity.uid, identity.email ?? null]);
+    stage = 'read-user';
+    const users = await rows<UserRow>('SELECT id,email,is_admin FROM users WHERE firebase_uid=?', [identity.uid]);
+    if (!users[0]) throw Object.assign(new Error('Unable to create user account.'), { code: 'auth/user-record-missing' });
+    stage = 'create-firebase-session';
+    const token = await auth.createSessionCookie(idToken, { expiresIn: EXPIRES_IN });
+    const expires = new Date(Date.now() + EXPIRES_IN);
+    // Keep a local session record so logout invalidates this session immediately.
+    stage = 'destroy-previous-session';
+    await destroySession(cookies);
+    stage = 'store-session';
+    await execute('INSERT INTO user_sessions (user_id,token_hash,expires_at) VALUES(?,?,?)',
+      [users[0].id, tokenHash(token), expires]);
+    stage = 'set-cookie';
+    cookies.set(cookieName(), token, { path: '/', httpOnly: true, sameSite: 'lax',
+      secure: process.env.NODE_ENV === 'production', expires });
+    return asUser(users[0], identity.name);
+  } catch (error) {
+    // Attach a fixed operation name without exposing the original error's data.
+    const code = typeof error === 'object' && error !== null && 'code' in error ? error.code : '';
+    throw Object.assign(new Error(error instanceof Error ? error.message : 'Session creation failed.'), {
+      stage, code: typeof code === 'string' && /^[a-zA-Z0-9_/-]{1,80}$/.test(code) ? code : 'unclassified'
+    });
+  }
 }
 
 export async function validateSession(cookies: Cookies) {
