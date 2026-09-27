@@ -1,0 +1,27 @@
+services:
+  api:
+    build: .
+    restart: unless-stopped
+    environment:
+      FOOTBALL_ROOT: /var/lib/football
+      FOOTBALL_SERVICE_KEY: ${FOOTBALL_SERVICE_KEY:?Set a service key}
+    volumes:
+      - ${FOOTBALL_HOST_DATA:?Set the persistent football directory}:/var/lib/football
+    ports:
+      - "127.0.0.1:8000:8000"
+    mem_limit: 2g
+    cpus: 2
+    security_opt:
+      - no-new-privileges:true
+  worker:
+    build: .
+    restart: unless-stopped
+    command: ["python", "-m", "football.jobs"]
+    environment:
+      FOOTBALL_ROOT: /var/lib/football
+    volumes:
+      - ${FOOTBALL_HOST_DATA:?Set the persistent football directory}:/var/lib/football
+    mem_limit: 2g
+    cpus: 1
+    security_opt:
+      - no-new-privileges:true

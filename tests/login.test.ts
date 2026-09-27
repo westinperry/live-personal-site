@@ -46,3 +46,11 @@ describe('login exchange', () => {
     expect(mocks.createSession).toHaveBeenCalledWith('valid', {});
   });
 });
+
+it('returns a signed-in user to the requested football page', async () => {
+  const e = event('https://example.com', 'valid');
+  const data = await e.request.formData();
+  data.set('next', '/tools/football/replay?season=2025');
+  e.request = new Request(e.url, { method: 'POST', headers: { origin: e.url.origin }, body: data });
+  await expect(actions.login!(e)).rejects.toMatchObject({ status: 303, location: '/tools/football/replay?season=2025' });
+});

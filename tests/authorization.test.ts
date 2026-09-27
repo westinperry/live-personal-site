@@ -28,7 +28,7 @@ describe('editor authorization', () => {
   it.each([false, true])('assigns admin context only for a current admin flag of %s', async (isAdmin) => {
     const identity = { ...user, isAdmin };
     mocks.validateSession.mockResolvedValue(identity);
-    const event = { locals: {}, cookies: {} };
+    const event = { locals: {}, cookies: {}, url: new URL('https://example.com/'), request: new Request('https://example.com/') };
     const resolve = vi.fn().mockResolvedValue(new Response('ok'));
     await handle({ event, resolve } as never);
     expect(event.locals).toEqual({ user: identity, admin: isAdmin ? identity : null });

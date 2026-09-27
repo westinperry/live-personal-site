@@ -1,0 +1,76 @@
+
+  
+  <section class="page-shell fantasy-page">
+    
+
+    <section id="connect-view" class="account-gate" hidden>
+      <p class="eyebrow">WELCOME, <span id="local-user"></span></p><h1>Find your leagues.</h1><p class="intro">Enter either your Sleeper username or user ID. Only leagues from Sleeper’s active NFL season will appear.</p>
+      <form id="connect-form" class="account-form"><label for="sleeper-identity">Sleeper username or user ID</label><div class="inline-form"><input id="sleeper-identity" required autocomplete="off"><button>Connect Sleeper</button></div></form>
+    </section>
+
+    <section id="league-picker" hidden>
+      <div class="fantasy-heading"><div><p class="eyebrow">ACTIVE SLEEPER SEASON · <span id="active-season"></span></p><h1>Your leagues.</h1><p id="sleeper-profile" class="intro"></p></div><button id="change-sleeper" class="quiet">Change Sleeper user</button></div>
+      <p id="league-empty" class="empty-state" hidden>No leagues were found for the active season.</p><div id="league-list" class="league-grid"></div>
+    </section>
+
+    <section id="league-view" hidden>
+      <div class="league-heading"><button id="back-to-leagues" class="quiet">← All leagues</button><div><p id="league-kicker" class="eyebrow"></p><h1 id="league-name"></h1></div><p id="league-meta" class="intro"></p></div>
+      <nav class="league-tabs" aria-label="League sections"><button data-tab="overview" class="active">Overview</button><button data-tab="predictions">Predictions</button><button data-tab="rosters">Rosters</button><button data-tab="activity">Manager activity</button></nav>
+      <p id="fantasy-status" class="fantasy-status" role="status" aria-live="polite"></p>
+      <div id="overview-tab" class="league-tab">
+        <div class="week-toolbar"><button id="previous-week">← Previous</button><div><span class="eyebrow">MATCHUPS</span><strong id="week-label"></strong></div><button id="next-week">Next →</button></div>
+        <div class="fantasy-dashboard"><section><h2>Matchups</h2><div id="matchups" class="matchup-list"></div></section><aside><h2>Standings</h2><div id="standings" class="standings"></div></aside></div>
+        <section class="upcoming-section"><div><h2>Your weekly slate</h2><p class="hint">Kickoff information and statistics are read from the local SQLite database. Use Settings to refresh its nflverse import.</p></div><div id="weekly-slate" class="player-list"></div></section>
+      </div>
+      <div id="rosters-tab" class="league-tab" hidden>
+        <div class="roster-carousel-toolbar">
+          <div class="roster-carousel-nav"><button id="previous-roster">← Previous manager</button><span id="roster-page"></span><button id="next-roster">Next manager →</button></div>
+          <label class="roster-week-control" for="roster-week-select"><span>Week</span><select id="roster-week-select" aria-label="Roster scoring week"></select></label>
+        </div>
+        <p id="roster-status" class="roster-status" role="status" aria-live="polite"></p>
+        <div id="roster-stage" class="roster-stage" aria-live="polite"></div>
+      </div>
+      <div id="predictions-tab" class="league-tab" hidden>
+        <div class="prediction-heading">
+          <div><p class="eyebrow">PROJECTION LAB · <span id="prediction-week"></span></p><h2 id="prediction-title">Projection comparison</h2><p id="prediction-hint" class="hint">Compare starters, bench players, and available free agents with a Sleeper weekly projection.</p></div>
+          <div class="prediction-mode" aria-label="Projection scope"><button class="active" data-prediction-mode="player">Player</button><button data-prediction-mode="team">Team</button></div>
+        </div>
+        <div class="prediction-controls">
+          <label id="prediction-algorithm-control" for="prediction-algorithm">Projection source<select id="prediction-algorithm" disabled><option>Sleeper weekly projection</option></select></label>
+          <label for="prediction-week-select">Projection week<select id="prediction-week-select" disabled></select></label>
+          <label class="prediction-actual-toggle" for="prediction-show-actual"><input id="prediction-show-actual" type="checkbox" disabled><span>Show actual Sleeper points</span></label>
+        </div>
+        <div id="player-prediction-panel">
+          <div class="prediction-pickers">
+            <div class="prediction-picker"><label for="prediction-player-a"><span>Player 1</span><select id="prediction-player-a" disabled><option>Loading players…</option></select></label><div class="prediction-search"><label for="prediction-search-a">Search other available players</label><input id="prediction-search-a" type="search" placeholder="Search by player, team, or position" autocomplete="off"><div id="prediction-search-results-a" class="prediction-search-results" hidden></div></div></div>
+            <span class="prediction-versus" aria-hidden="true">VS</span>
+            <div class="prediction-picker"><label for="prediction-player-b"><span>Player 2</span><select id="prediction-player-b" disabled><option>Loading players…</option></select></label><div class="prediction-search"><label for="prediction-search-b">Search other available players</label><input id="prediction-search-b" type="search" placeholder="Search by player, team, or position" autocomplete="off"><div id="prediction-search-results-b" class="prediction-search-results" hidden></div></div></div>
+          </div>
+          <div id="prediction-results" class="prediction-results"><p class="empty-state">Choose two players to compare their projections.</p></div>
+        </div>
+        <p id="prediction-status" class="prediction-status" role="status" aria-live="polite"></p>
+        <div id="team-prediction-panel" hidden>
+          <div id="team-projection-summary" class="team-projection-summary"><span>Projected starting lineup</span><strong>—</strong><small>Configure the lineup below</small></div>
+          
+          <div id="team-projection-lineup" class="team-projection-lineup"></div>
+        </div>
+        <p class="sample-note">Projections come from Sleeper’s weekly feed and use your league’s scoring settings. All projections are estimates, not guarantees.</p>
+      </div>
+      <div id="activity-tab" class="league-tab" hidden>
+        <div class="section-heading activity-heading"><div><h2>Manager activity</h2><p class="hint">Adds, drops, waivers, and trades for the active season.</p></div><div class="activity-filter"><div class="filter-toggle"><button class="active" data-activity-mode="all">All</button><button data-activity-mode="manager">Manager</button></div><label for="activity-manager">Manager<select id="activity-manager" disabled><option value="">Choose a manager</option></select></label></div></div>
+        <div id="activity-list" class="activity-list"></div>
+      </div>
+    </section>
+    <p id="page-error" class="page-error" role="alert"></p>
+  </section>
+  <dialog id="player-modal" class="player-modal" aria-labelledby="player-modal-name">
+    <div class="player-modal-shell">
+      <header class="player-modal-header"><div class="player-modal-title"><p id="player-modal-meta" class="eyebrow"></p><h2 id="player-modal-name">Player statistics</h2></div><div class="player-modal-actions"><div class="player-search-wrap"><form id="player-modal-search-form" class="player-search-form" role="search"><label class="sr-only" for="player-modal-search">Search imported players</label><input id="player-modal-search" type="search" placeholder="Search another player" autocomplete="off"><button type="submit">Search</button></form><div id="player-modal-search-results" class="player-search-results" role="listbox" hidden></div></div><button id="player-modal-swap" class="player-swap" type="button" hidden></button><button class="modal-close" data-player-close aria-label="Close player statistics">Close ×</button></div></header>
+      <div class="player-modal-layout">
+        <nav class="player-modal-nav" aria-label="Player statistics sections"><button class="active" data-player-tab="overview">Overview</button><button data-player-tab="trends">Yearly / weekly</button><button data-player-tab="opponents">Opponents</button></nav>
+        <section id="player-modal-content" class="player-modal-content"><p class="empty-state">Loading history from the local database…</p></section>
+      </div>
+    </div>
+  </dialog>
+  
+  

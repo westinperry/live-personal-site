@@ -1,6 +1,6 @@
 # westinperry.com
 
-A server-rendered personal archive built with SvelteKit, Svelte 5, TypeScript, MySQL 8, and the Node adapter. Public pages contain photographs, an archival Log, and a personal About page. Navigation is Photos, Log, About, and a Tools dropdown with blank Budget (`/tools/budget`) and Football (`/tools/football`) pages. `/admin` is a server-authenticated editor for all site content.
+A server-rendered personal archive built with SvelteKit, Svelte 5, TypeScript, MySQL 8, and the Node adapter. Public pages contain photographs, an archival Log, and a personal About page. Navigation is Photos, Log, About, and a Tools dropdown with authenticated Budget (`/tools/budget`) and Football (`/tools/football`) pages. Football includes Research, Fantasy with Sleeper projections, Game Replay, Bets, Query Lab and Settings. `/admin` is a server-authenticated editor for all site content.
 
 ## Prerequisites
 
@@ -171,3 +171,7 @@ HTTP development cannot serve Firebase’s HTTPS-only helper on the same origin.
 Use `PUBLIC_FIREBASE_AUTH_DOMAIN=personal-website-751b9.firebaseapp.com` locally.
 To test mobile redirects locally, run a trusted HTTPS development server and
 register its handler URI; ordinary HTTP development uses popup sign-in.
+
+## Football
+
+See [Football deployment and key rotation](docs/football-deployment.md) for Hostinger service setup, data transfer, MySQL drafts, validation and the credential that must be rotated. All Tools routes require sign-in. The Python service source is in `services/football`; its persistent data is stored outside deployment releases.

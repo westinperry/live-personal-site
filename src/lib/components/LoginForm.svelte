@@ -6,7 +6,7 @@
   import type { SubmitFunction } from '@sveltejs/kit';
   import type { Auth } from 'firebase/auth';
 
-  let { serverError = '' }: { serverError?: string } = $props();
+  let { serverError = '', next = null }: { serverError?: string; next?: string | null } = $props();
   let busy = $state<'password' | 'google' | 'signup' | null>(null);
   let emailMode = $state<'password' | 'signup'>('password');
   let loginError = $state('');
@@ -37,6 +37,7 @@
           try {
             const formData = new FormData();
             formData.set('idToken', await result.user.getIdToken());
+            if (next) formData.set('next', next);
             const response = await fetch('/login?/login', {
               method: 'POST', body: formData, headers: { 'x-sveltekit-action': 'true', accept: 'application/json' }
             });
@@ -72,6 +73,7 @@
     return async ({ formData, cancel }) => {
       if (busy || !client) { cancel(); return; }
       loginError = '';
+      if (next) formData.set('next', next);
       if (method === 'signup' && formData.get('password') !== formData.get('confirmPassword')) {
         cancel();
         loginError = 'Passwords do not match.';
