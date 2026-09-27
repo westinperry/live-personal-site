@@ -30,11 +30,11 @@ The day-to-day commands are:
 npm run check
 npm run test
 npm run test:e2e
-npm run build
+npm run build:app
 npm run preview
 ```
 
-`npm run preview` runs the adapter-node output from `build/`. Run `npm run build` first. Playwright's public tests run without credentials; set `E2E_ADMIN_EMAIL` and `E2E_ADMIN_PASSWORD` to include the protected CRUD/privacy workflow. Install its browser once with `npx playwright install chromium`.
+`npm run build:app` compiles without touching the database. `npm run build` runs pending database migrations and then compiles; use it only when the configured database is the intended target. `npm run preview` runs the adapter-node output from `build/`. Playwright's public tests run without credentials; set `E2E_ADMIN_EMAIL` and `E2E_ADMIN_PASSWORD` to include the protected CRUD/privacy workflow. Install its browser once with `npx playwright install chromium`.
 
 To stop the local database without deleting its volume:
 
@@ -118,7 +118,7 @@ Never commit `.env`, production credentials, hashes, or tokens.
 
 1. Use a Node.js 22-compatible Hostinger runtime and set all environment variables in the hosting control panel.
 2. Create a MySQL 8 database/user. The host is commonly `localhost` when the app and database share the account, but use the value Hostinger provides.
-3. Set the production database variables in the Node.js app deployment settings before building. Configure the Hostinger deployment build command as `npm run build:hostinger`; it runs `npm run db:migrate` before the regular `npm run build`. The migration runner records applied migrations, so repeated deployments do not rerun completed migrations. Keep `npm run build` unchanged for local builds.
+3. Set the production database variables in the Node.js app deployment settings before building. Configure the Hostinger deployment build command as `npm run build`. It runs `npm run db:migrate` before `npm run build:app`. The migration runner records applied migrations, so repeated deployments do not rerun completed migrations.
 4. Start the application with `node build` (the same command behind `npm run preview`). Set `NODE_ENV=production` so the session cookie is Secure.
 5. Point `UPLOAD_DIR` at a persistent, writable directory outside disposable release folders. Back up both MySQL and this directory together. If the hosting plan does not provide durable filesystem storage, implement an S3-compatible adapter before accepting production uploads.
 6. Configure the proxy to pass the original protocol/host and terminate HTTPS. Do not expose the Vite development server or local Docker database in production.

@@ -8,8 +8,9 @@
   },
   "scripts": {
     "dev": "vite dev",
-    "build": "vite build",
-    "build:hostinger": "npm run db:migrate && npm run build",
+    "build": "npm run build:hostinger",
+    "build:hostinger": "npm run db:migrate && npm run build:app",
+    "build:app": "vite build",
     "preview": "node build",
     "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
     "test": "vitest run",
