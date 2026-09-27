@@ -59,7 +59,7 @@ Firebase Authentication handles email/password and Google login. Hostinger conti
 1. Create a Firebase project and register a Web app. Enable Authentication > Sign-in method > Email/Password. Analytics is optional and unused by this app.
 2. Add your production domain under Authentication > Settings > Authorized domains. Add `localhost` separately for local development.
 3. The example configuration contains the Web app settings for `personal-website-751b9`. Set `PUBLIC_FIREBASE_API_KEY` and `PUBLIC_FIREBASE_PROJECT_ID` on Hostinger and in your local `.env`. See the mobile sign-in setup below for the same-origin auth handler.
-4. Create a service account key under Project settings > Service accounts. Store its `client_email` and `private_key` in the server-only `FIREBASE_CLIENT_EMAIL` and `FIREBASE_PRIVATE_KEY` environment variables. Literal `\n` sequences in the key are supported. Never commit the key or put it in a `PUBLIC_` variable.
+4. Create a service account key under Project settings > Service accounts. Set its `client_email` and `private_key` as the server-only `FIREBASE_CLIENT_EMAIL` and `FIREBASE_PRIVATE_KEY` environment variables both locally and on Hostinger. This app does not load service-account JSON files. Never commit the key or put it in a `PUBLIC_` variable.
 5. Run `npm run db:migrate` against the intended Hostinger database before starting the updated app.
 6. Create your user in Firebase Authentication > Users, then run `npm run admin:create` with the same Firebase and database environment. Paste the Firebase user's UID when prompted. This explicitly grants editor access in MySQL. Repeat for other trusted administrators.
 7. For Google login, enable Authentication > Sign-in method > Google and choose a project support email. The login page includes a **Sign in with Google** button. For a new Google account, sign in once to create its Firebase user, then copy its UID from Authentication > Users and run `npm run admin:create`. Google users can log in immediately as ordinary users. Run the admin command only for people who should edit content. Allow popups in your browser and authorize the exact hostname you use locally (`localhost` or `127.0.0.1`).
@@ -107,8 +107,10 @@ To replace demo photography, sign in at `/admin`, upload your photographs, choos
 | `PUBLIC_FIREBASE_AUTH_DOMAIN` | Hosted Firebase auth domain for HTTP local development |
 | `PUBLIC_FIREBASE_PROJECT_ID` | Firebase project ID (client and server) |
 | `FIREBASE_CLIENT_EMAIL` | Server-only service account email |
-| `FIREBASE_PRIVATE_KEY` | Server-only service account private key |
+| `FIREBASE_PRIVATE_KEY` | Server-only service account private key; literal `\\n` sequences are supported |
 | `ORIGIN` | Canonical production HTTPS origin for adapter-node |
+
+Run `npm run firebase:check` on the production host after configuring credentials. It validates the environment credentials, then makes a read-only Firebase Authentication API request. It prints a diagnostic code and safe hint; it never prints credential contents.
 
 Never commit `.env`, production credentials, hashes, or tokens.
 

@@ -2,6 +2,7 @@ import { fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { createSession, destroySession } from '$lib/server/auth/session';
 import { clearFailures, loginAllowed, recordFailure } from '$lib/server/auth/throttle';
+import { firebaseAdminCredentialHint } from '$lib/server/auth/firebase';
 
 export const load: PageServerLoad = ({ locals }) => {
   if (locals.user) redirect(303, locals.admin ? '/admin' : '/');
@@ -23,7 +24,8 @@ export const actions: Actions = {
       // Log an error code only: errors may otherwise contain tokens, keys, or SQL values.
       console.error('Login session exchange failed', {
         code: typeof code === 'string' && /^[a-zA-Z0-9_/-]{1,80}$/.test(code) ? code : 'unclassified',
-        stage: typeof stage === 'string' && /^[a-z-]{1,40}$/.test(stage) ? stage : 'unknown'
+        stage: typeof stage === 'string' && /^[a-z-]{1,40}$/.test(stage) ? stage : 'unknown',
+        hint: firebaseAdminCredentialHint(code)
       });
       recordFailure(key);
       return fail(400, { loginError: 'Unable to sign in. Please try again.' });
