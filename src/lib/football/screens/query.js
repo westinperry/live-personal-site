@@ -57,6 +57,7 @@ async function queryApi(path, options = {}) {
 async function loadQueryLab() {
   queryById('query-workspace').hidden = false;
   const schema = await queryApi('/api/query/schema');
+  queryById('query-season').innerHTML = (schema.seasons || []).slice().reverse().map(year => `<option value="${Number(year)}">${Number(year)}</option>`).join('');
   queryById('schema-list').innerHTML = Object.entries(schema.views).map(([view, columns]) =>
     `<section><strong>${queryEscape(view)}</strong><code>${columns.map(queryEscape).join('<br>')}</code></section>`).join('');
   if (!queryById('sql-editor').value) queryById('sql-editor').value = examples['week-one'];
@@ -70,7 +71,7 @@ async function runQuery() {
   try {
     queryResult = await queryApi('/api/query', {
       method: 'POST', headers: {'Content-Type':'application/json'},
-      body: JSON.stringify({sql: queryById('sql-editor').value}),
+      body: JSON.stringify({season: Number(queryById('query-season').value), week: Number(queryById('query-week').value), sql: queryById('sql-editor').value}),
     });
     resultMode = 'table';
     document.querySelectorAll('[data-result-mode]').forEach(item => item.classList.toggle('active', item.dataset.resultMode === 'table'));

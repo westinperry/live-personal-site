@@ -204,7 +204,7 @@ async function start() {
     $('coverage').textContent = years.length ? `${years.at(-1)}–${years[0]} · ${years.length} seasons` : 'No seasons imported';
     $('freshness').textContent = `nflverse · ${data.updated_at ? `Last imported ${data.updated_at} UTC` : 'No data imported yet.'}${data.excluded_rows ? ` · ${data.excluded_rows} source rows excluded for missing identifiers.` : ''}`;
     if (years.length) await updatePeriods();
-    else $('status').textContent = 'No data yet. Run the sync or migrate command, then refresh.';
+    else $('status').textContent = 'No data yet. Import a season in Football Settings, then refresh.';
   } catch(error) { $('status').textContent = error.message; $('coverage').textContent = 'Unable to load seasons'; }
 }
 start();

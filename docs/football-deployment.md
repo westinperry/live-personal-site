@@ -1,140 +1,100 @@
-# Football deployment and key rotation
+# Football on Hostinger Business Node.js hosting
 
-## What is implemented
+## Deploy
 
-- `/tools/**` requires the existing portfolio session, including Budget and all Football pages/APIs. Login returns to the requested tool.
-- Research, Fantasy, Game Replay, Bets, Query Lab and Settings live under `/tools/football` in the portfolio shell.
-- Player and what-if lineup projections use **Sleeper only**. Custom player models, their artifacts/runtimes and automated lineup recommendations are not deployed. Bets keeps its separate model-odds calculations.
-- Sleeper profile references and bet drafts live in Hostinger MySQL, keyed by the verified portfolio user. Draft revisions prevent conflicting tab/device writes. No football state is persisted in browser storage.
-- NFL stats, plays, weather, source caches and persistent import jobs live on a Hostinger filesystem. Firebase Authentication remains the identity provider. No Firestore or Firebase Storage is used.
+1. In the existing Node app's deployment settings, select **Node.js 24.x** (24.10 or newer). Query Lab uses its built-in SQL authorization API. No hosting upgrade is required.
+2. Keep the existing MySQL and Firebase environment variables. Football uses the same MySQL connection as the website.
+3. Keep **`npm run build`** as the build command and **`node build`** as the start command. The build applies `007_football_node.sql` before compiling the app.
+4. Redeploy the updated source from the usual GitHub or file-upload workflow.
+5. Sign in as an administrator and open **Football → Settings**. Select a season and click **Import or refresh season**. Keep the page open while each step runs. If interrupted, reopen Settings and use **Resume**.
+6. Import the preceding season too for the Bets model's historical inputs. Any available season from 1999 onward can be imported; importing another year does not remove existing years.
 
-The original sibling `/football` directory is untouched. The deployed service is `services/football`; only source is included. Its storage root is configurable and survives code deployments. The available 200 GB is sufficient for the measured ~18 GB current dataset plus working headroom, subject to other account use and backup retention. RAM/CPU and Python process support still need a VPS; storage capacity alone does not provide that runtime.
+`FOOTBALL_SERVICE_URL`, `FOOTBALL_SERVICE_KEY`, Docker, Python, a VPS, SSH commands, and a separately scheduled worker are no longer part of the website deployment. Old service variables may be removed from hPanel. The old Python source remains in `services/football` as a reference and is not invoked by the website.
 
-## 1. Rotate this credential
+Hostinger supports selecting Node 24 in its [deployment settings](https://www.hostinger.com/support/how-to-select-the-node-js-version-for-your-application/).
 
-The deleted tracked file was `personal-website-751b9-54714070616b.json`. It contained a **Google/Firebase service-account private key**:
+## Complete data in MySQL
 
-- Project: `personal-website-751b9`
-- Service account: `firebase-adminsdk-fbsvc@personal-website-751b9.iam.gserviceaccount.com`
-- Old key ID: `54714070616b56c2cc9af77159216d0809bcc337`
+All durable football data lives in MySQL:
 
-These identifiers are not the private key. The key itself is not reproduced here.
+- `football_sources`: original source bytes in chunks of at most 1 MiB. CSV.GZ inputs retain their original compression; no source columns are filtered.
+- `football_datasets`: compressed JSON snapshots and small indexes. Each replay game retains every parsed source field, including fields not displayed by the replay UI.
+- `football_seasons`: the active statistics and replay revisions for every imported season.
+- `football_import`: resumable import state.
+- `football_provider_cache`: cached Sleeper/provider responses across app restarts.
+- Existing `football_profiles` and `football_bet_drafts`: account-specific data with the same ownership and revision checks as before.
 
-1. Open Google Cloud Console → select the project above → **IAM & Admin → Service Accounts** → the service account above → **Keys**.
-2. Create a new JSON key for this same service account. Keep the download outside the repository.
-3. In Hostinger's **server environment variables**, set `FIREBASE_PRIVATE_KEY` to the new JSON's `private_key`. Set/confirm `FIREBASE_CLIENT_EMAIL` from `client_email` (it stays the same if you use the same service account). The app accepts actual newlines or literal `\n` escapes. Update any local/CI deployment environment that uses the old credential too.
-4. Restart/redeploy the portfolio. Run `npm run firebase:check` on the production host and verify Google login, logout and admin access.
-5. Delete the **old key ID listed above** from the service account's Keys tab. Do not delete the service account or the new key. If that old key is already absent, it is already revoked; still confirm the current deployed credential works.
-6. Remove old JSON downloads/deployment artifacts from places you control. Commit the source deletion and ignore rules in this change. Older commits still contain the revoked key: coordinate history cleanup with anyone using the repository; a history rewrite has not been performed here.
+No age-based retention or three-season cap is applied. A successful refresh replaces obsolete revisions of that season; it does not delete other years. Failed imports preserve published snapshots. Statistics and replay publish separately, so a missing new play-by-play release does not break research or remove the previous replay. Optional postseason sources retain the previous import if the provider temporarily stops publishing them.
 
-Google documents the create/delete procedure in [service-account key management](https://docs.cloud.google.com/iam/docs/keys-create-delete). Rotation has **not** been performed remotely by this implementation.
+Downloads use disposable temporary files while streaming and parsing. These files are deleted after processing. A redeployment does not lose the MySQL archive, and no persistent private filesystem path is required.
 
-`PUBLIC_FIREBASE_API_KEY` is a browser Firebase API key, not this private credential. It does not need rotation merely because it appears in the client configuration; Firebase describes these keys as project identifiers rather than authorization secrets. Keep appropriate API restrictions. There is no evidence from this review requiring rotation of your Google OAuth client or MySQL password. See [Firebase API keys](https://firebase.google.com/docs/projects/api-keys).
+The local source archive inspected during development was about **515 MB**, versus about **18 GB** for its expanded SQLite database. A full 2025 integration import retained the original source bytes and more than 300 fields per play. Lossless compression makes the complete data much smaller; actual MySQL usage still needs monitoring as history grows.
 
-A **new** `FOOTBALL_SERVICE_KEY` is also needed for the private Node-to-Python connection. Generate a fresh random value, for example `openssl rand -hex 32`, and put the same value in the portfolio and Python service environments. It is not a `PUBLIC_` variable and must never be committed.
+## Storage and processing limits
 
-## 2. Choose the Hostinger runtime
+The account's 200 GB disk allowance is separate from its MySQL database size allowance. Hostinger currently lists 3 GB per database for web hosting, while existing plans may have different limits; confirm the specific database allowance in hPanel. See [Hostinger plan limits](https://www.hostinger.com/support/6976044-parameters-and-limits-of-hosting-plans-in-hostinger/).
 
-- If the portfolio runs on a **Hostinger VPS**, run the football containers on that host. The API publishes only `127.0.0.1:8000`.
-- If the portfolio runs on **managed Node hosting**, run these containers on a Hostinger VPS and put a TLS reverse proxy in front of the API. Set the Node service URL to that HTTPS origin. Keep the Python port bound to loopback; allow only the TLS proxy, retain the service-key requirement, and restrict network access where feasible. No browser should call that hostname directly.
+`FOOTBALL_STORAGE_MB` defaults to **2048 MiB of compressed football payloads**, leaving room for database overhead, provider caches, account tables, and a replacement season during refresh. The maximum accepted configuration is 2560 MiB. This is a guardrail, not a claim that every account has that much free database space. The app stops with an explicit error at its budget and keeps existing history. It never trims fields or older seasons to make an import fit. Provider caches have a separate bounded budget and may be refetched after expiry.
 
-Python support is documented under [Hostinger VPS language support](https://www.hostinger.com/support/which-programming-languages-and-frameworks-are-supported-at-hostinger/). No Hostinger infrastructure, purchase, DNS or production environment was changed here.
+Imports stream original files to temporary storage, persist small raw chunks, and index one replay game at a time. Large statistical sources have explicit per-step memory limits. Import steps run inside authenticated requests and are serialized with a MySQL lock; no background daemon or cron is needed. A lost response can be retried without advancing the wrong step. After a server restart, Resume continues the last persisted step.
 
-## 3. Transfer the football data
+Query Lab runs read-only SQL over an isolated in-memory copy of the selected season, in a short-lived Node process. It has no database credentials and cannot read MySQL users, sessions, drafts, server files, or extensions. Play queries select a week, with full fields available in `details`. All imported seasons are selectable. Execution is limited to two seconds, 5,000 output rows and 4 MiB of results; excessive queries are terminated. These are request limits, not storage retention rules.
 
-Create a persistent Hostinger directory such as `/srv/football` with `data/` and `raw/` below it. The container runs as UID 10001; grant that UID read/write access to this directory. Do not use a public web directory or a disposable release folder.
+## Google sign-in URIs
 
-On the workstation, create a consistent snapshot of the existing database using Python's SQLite backup API. Supply an explicit destination with enough free space:
+In Firebase Authentication → Sign-in method → Google, find the Web client ID. Edit that matching OAuth web client in Google Cloud project `personal-website-751b9`.
 
-```bash
-python3 services/football/backup.py \
-  /path/to/football/data/football.db \
-  /path/to/staging/football.db
+Authorized redirect URIs (preserve other valid existing entries):
+
+```text
+https://westinperry.com/__/auth/handler
+https://www.westinperry.com/__/auth/handler
+https://personal-website-751b9.firebaseapp.com/__/auth/handler
 ```
 
-Transfer that snapshot to `/srv/football/data/football.db`. Transfer `football/raw/nflverse/` to `/srv/football/raw/nflverse/`; preserve adjacent checksum metadata. Optionally transfer `data/sleeper_players.json` (otherwise it is fetched on demand). Do not transfer virtual environments, research/model directories, `football.json` or `data/teams` exports.
+Authorized JavaScript origins:
 
-Do not copy a live `.db` alone and omit its WAL. Keep the old local app available until the transferred dataset is verified. Users should connect their Sleeper profile again after website login; no username-based account migration is performed. Old browser-only bet drafts are not automatically imported because they have no authenticated owner; recreate those selections in the website.
-
-## 4. Start the Python API and worker
-
-From `services/football` on the VPS, create an untracked `.env`:
-
-```dotenv
-FOOTBALL_HOST_DATA=/srv/football
-FOOTBALL_SERVICE_KEY=<new random secret>
+```text
+https://westinperry.com
+https://www.westinperry.com
 ```
 
-Then:
+Firebase Authentication → Settings → Authorized domains:
 
-```bash
-docker compose up -d --build
-docker compose logs --tail=50 api worker
+```text
+westinperry.com
+www.westinperry.com
+personal-website-751b9.firebaseapp.com
 ```
 
-`compose.yml` runs one API process with four threads and one import worker, with per-container resource limits. Measure workload on your VPS and adjust RAM/CPU limits if needed. Source imports stream to disk; the 17 GB database is not loaded into RAM in full. The service uses local SQLite WAL storage, not a shared network filesystem.
+The HTTPS app uses its current host as the Firebase auth domain. Both website hosts currently serve the auth helper, so both callback URIs need registration. The registration fixes `redirect_uri_mismatch`; it is independent of football data storage. See [Firebase redirect guidance](https://firebase.google.com/docs/auth/web/redirect-best-practices).
 
-The worker persists job status in `data/jobs.db`, prevents concurrent workers with a filesystem lock, and retries interrupted imports on restart. API rate/concurrency and query-result limits protect the portfolio from expensive requests. Settings lets administrators queue the active NFL season using Sleeper's season state. Ordinary members see status only.
+## Verification and operations
 
-For a controlled historical backfill, stop the worker, run the CLI for explicit seasons, and restart the service/worker afterward to clear caches. Avoid running a CLI import concurrently with the worker:
-
-```bash
-docker compose stop worker
-docker compose run --rm worker python main.py sync --year 2024 2025 2026 --refresh
-docker compose restart api worker
-```
-
-For a scheduled refresh, run this same controlled procedure from a VPS scheduler with a non-overlapping schedule. Interactive queued refreshes remain available in Settings. Monitor failed jobs and available disk; configure backup retention so several 17 GB snapshots do not consume the entire allowance.
-
-## 5. Configure and deploy the portfolio
-
-Add server variables to Hostinger:
-
-```dotenv
-FOOTBALL_SERVICE_URL=http://127.0.0.1:8000
-FOOTBALL_SERVICE_KEY=<same new random secret>
-```
-
-For separate hosts, replace the URL with the TLS API origin, such as `https://football-api.example.com` (no path). Remote plaintext HTTP is rejected. Keep the existing Hostinger MySQL variables, `ORIGIN`, Firebase server credentials and public Firebase settings.
-
-Back up MySQL, then run the usual deployment build against the intended database. `npm run build` applies migration `006_football.sql` before building; alternatively run `npm run db:migrate` then `npm run build:app`. The migration adds `football_profiles` and `football_bet_drafts` only. It does not move portfolio content or remove existing users/sessions.
-
-Start the portfolio with the existing `node build` command. Unconfigured/unreachable football service calls return a controlled error while the public portfolio remains available. No data or credentials are bundled into static assets.
-
-## 6. Production acceptance and rollback
-
-Verify before calling deployment complete:
-
-1. Signed-out direct visits to Football, nested Football routes and Budget go to login. Direct API requests return 401. After desktop/mobile Google sign-in, the original tool opens.
-2. Two ordinary accounts can connect different Sleeper references and save independent bet drafts. Reload and a second device recover the same account's draft. A conflicting tab gets a visible save error.
-3. Research and Replay use the transferred dataset. Fantasy offers only Sleeper projections. Query Lab rejects private tables and write operations. Ordinary users cannot queue sync.
-4. Direct calls to the Python service without the service key or verified context fail. Both hosts use HTTPS when separated.
-5. Restart the API and worker, verify drafts/import status persist, and perform a restore drill.
-
-Back up Hostinger MySQL, `football.db` and `jobs.db` through consistent database backups, plus raw metadata/files. SQLite backups must include current WAL data using the backup API. Store retained backups on Hostinger under the same storage policy. Restore into a separate directory and verify integrity before switching services to it.
-
-Rollback: stop the football worker and return the portfolio/service to the prior release. Keep the additive MySQL tables and persistent data; do not drop users or drafts. Remove the football link if the old release does not provide it. No automatic destructive down-migration is supplied.
-
-## Local checks
+Local development checks:
 
 ```bash
 npm test
 npm run check
 npm run build:app
 node scripts/test-football-browser.mjs
-cd services/football
-uv run pytest -q
 ```
 
-`test-football-browser.mjs` checks real screen modules in Chromium with deterministic provider fixtures; it does not bypass production auth. MySQL integration verification is in `scripts/test-football-db.ts` and requires an explicitly supplied disposable `FOOTBALL_TEST_DATABASE_URL` ending in `_test`. It drops its test tables. Never point it at your portfolio database.
+`scripts/test-football-node-db.ts` imports the complete cached 2025 sources into an **explicit disposable MySQL database ending in `_test`**, verifies exact raw bytes, API results, and interrupted-refresh isolation. It drops only football tables in that test database. It is not a production deployment command.
 
-## Verification completed for this change
+On managed hosting, Settings provides import progress and compressed storage usage in the browser. If additional diagnostics are needed, temporarily use `npm run build && npm run football:check` as the hPanel deployment build command, then restore `npm run build`. The diagnostic can fail a deployment; it is optional and requires the production environment variables in that build environment. Running checks from external CI does not prove connectivity from the live runtime.
 
-- Portfolio: 68 Vitest tests pass; Svelte check reports zero errors/warnings; `build:app` passes.
-- Football: 92 pytest tests pass, including Sleeper scoring, API authentication, admin-only sync and interrupted-job recovery.
-- Real isolated MySQL 8.4: migration, draft persistence, user/week isolation, concurrent revision conflicts and account deletion cascades pass.
-- Chromium: migrated screen mounts, SQL results, empty replay, Sleeper player/team projections, draft save/restore, account/week isolation, conflict display and cleanup pass. Browser storage writes were disabled during the test.
-- Built SvelteKit server: anonymous page/data/API access and encoded-path protection pass (`node scripts/test-tools-production.mjs`).
-- Production Python image builds. A real Node gateway call to Gunicorn returns the catalog; a direct unauthenticated request returns 401. Compose configuration validates with required variables supplied.
+Back up MySQL through Hostinger, including all football tables. Test a restore to a separate database. Reverting the code to the old Python-dependent build would restore the old service requirement; retain the new tables and backup when rolling back. No destructive down-migration is supplied.
 
-Production Google login, Hostinger network/filesystem behavior, the full 17 GB transfer and production load/restore checks still require the deployed environment. All test databases and running test containers created for this work were removed afterward.
+Production deployment, real account sign-in, hPanel database headroom, and hosting request timing must still be verified on the live environment. Local test success is not a claim of a completed production deployment.
+
+## Validation of the Node migration
+
+- 90 automated tests pass; Svelte/TypeScript checks report no errors or warnings.
+- The production build and browser screen checks pass, including protected Tools routes and draft ownership/conflict handling.
+- A complete cached 2025 season imports into isolated MySQL: 22,563 statistical records and 48,771 plays, using about 59 MiB including original downloads and indexes. The original play-by-play download is preserved byte for byte.
+- Importing 1999 also succeeds and retains the previously imported 2025 revision. Failed refreshes preserve the published season.
+- Real imported data passes full-field play queries, JSON table functions, player-history lookup, betting boards, and parlay evaluation. SQL tests cover unauthorized reads, writes, file attachment, extensions, oversized functions, multiple statements, and recursive-query termination.
+- Commit/retry tests cover lost commit responses, rollback, concurrent imports, and cleanup failures.
+
+The Node betting model preserves the previous pre-week information cutoff and statistical formulas. Its random-number generator has a new model version, so Monte Carlo quotes can differ from the earlier Python implementation.

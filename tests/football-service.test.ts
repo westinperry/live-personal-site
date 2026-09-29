@@ -1,22 +1,48 @@
-import { afterEach, expect, it, vi } from 'vitest';
-import { callService } from '../src/lib/server/football/service';
+import { afterEach, expect, it, vi } from "vitest";
+const mocks = vi.hoisted(() => ({ research: vi.fn() }));
+vi.mock("../src/lib/server/football/node/research", async (original) => ({
+  ...(await original<object>()),
+  research: mocks.research,
+}));
+import { callService } from "../src/lib/server/football/service";
 const user = { id: 2, email: null, displayName: null, isAdmin: false };
-afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
-it('forwards server-derived identity without browser credentials', async () => {
-  vi.stubEnv('FOOTBALL_SERVICE_URL', 'http://127.0.0.1:8000');
-  vi.stubEnv('FOOTBALL_SERVICE_KEY', 'x'.repeat(48));
-  const fetcher = vi.fn().mockResolvedValue(Response.json({ coverage: [] }));
-  vi.stubGlobal('fetch', fetcher);
-  await callService('catalog', 'GET', '', null, user, null);
-  const [url, options] = fetcher.mock.calls[0];
-  expect(url.toString()).toBe('http://127.0.0.1:8000/api/catalog');
-  expect(options.headers.Cookie).toBeUndefined();
-  expect(JSON.parse(Buffer.from(options.headers['X-Football-Identity'], 'base64url').toString())).toEqual({ id: 2, is_admin: false });
-  expect(options.redirect).toBe('error');
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+  vi.clearAllMocks();
 });
-it('requires HTTPS for a remote service and rejects unknown proxy targets', async () => {
-  vi.stubEnv('FOOTBALL_SERVICE_URL', 'http://remote.example');
-  vi.stubEnv('FOOTBALL_SERVICE_KEY', 'x'.repeat(48));
-  await expect(callService('catalog', 'GET', '', null, user, null)).rejects.toMatchObject({ status: 503 });
-  await expect(callService('../private', 'GET', '', null, user, null)).rejects.toMatchObject({ status: 404 });
+it("serves catalog directly from Node without a Python URL, key, or network proxy", async () => {
+  vi.stubEnv("FOOTBALL_SERVICE_URL", "");
+  vi.stubEnv("FOOTBALL_SERVICE_KEY", "");
+  const fetcher = vi.fn();
+  vi.stubGlobal("fetch", fetcher);
+  mocks.research.mockResolvedValue({ coverage: [] });
+  expect(await callService("catalog", "GET", "", null, user, null)).toEqual({
+    status: 200,
+    data: { coverage: [] },
+  });
+  expect(fetcher).not.toHaveBeenCalled();
+});
+it("rejects unknown endpoints and checks admin import authorization inside the backend", async () => {
+  await expect(
+    callService("../private", "GET", "", null, user, null),
+  ).rejects.toMatchObject({ status: 404 });
+  await expect(
+    callService("sync", "POST", "", {}, user, null),
+  ).rejects.toMatchObject({ status: 403 });
+});
+it("does not expose raw database errors or credentials", async () => {
+  mocks.research.mockRejectedValue(
+    Object.assign(new Error("mysql password=private"), {
+      code: "ER_ACCESS_DENIED_ERROR",
+    }),
+  );
+  await expect(
+    callService("catalog", "GET", "", null, user, null),
+  ).rejects.toMatchObject({
+    status: 503,
+    body: {
+      message: "Football data could not be loaded. Please try again shortly.",
+    },
+  });
 });

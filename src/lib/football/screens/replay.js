@@ -40,7 +40,7 @@ async function loadReplay() {
     replayOptions('season', [...new Set(replayPeriods.map(p => p.season))].map(s => [s, s]));
     if (!replayPeriods.length) {
       ['phase', 'week', 'game'].forEach(id => replayOptions(id, []));
-      replayEl('status').textContent = 'No imported play-by-play yet. Use Settings → Sync latest data, or import an older season from the command line.';
+      replayEl('status').textContent = 'No imported play-by-play yet. Open Football Settings and import a season with play-by-play selected.';
       return;
     }
     updateReplayPeriods(true);

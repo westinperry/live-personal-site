@@ -4,7 +4,7 @@ A server-rendered personal archive built with SvelteKit, Svelte 5, TypeScript, M
 
 ## Prerequisites
 
-- Node.js 22 or newer
+- Node.js 24.10 or newer
 - npm
 - Docker with Docker Compose (for the local MySQL database)
 
@@ -116,7 +116,7 @@ Never commit `.env`, production credentials, hashes, or tokens.
 
 ## Production / Hostinger notes
 
-1. Use a Node.js 22-compatible Hostinger runtime and set all environment variables in the hosting control panel.
+1. Use a Node.js 24-compatible Hostinger runtime and set all environment variables in the hosting control panel.
 2. Create a MySQL 8 database/user. The host is commonly `localhost` when the app and database share the account, but use the value Hostinger provides.
 3. Set the production database variables in the Node.js app deployment settings before building. Configure the Hostinger deployment build command as `npm run build`. It runs `npm run db:migrate` before `npm run build:app`. The migration runner records applied migrations, so repeated deployments do not rerun completed migrations.
 4. Start the application with `node build` (the same command behind `npm run preview`). Set `NODE_ENV=production` so the session cookie is Secure.
@@ -174,4 +174,4 @@ register its handler URI; ordinary HTTP development uses popup sign-in.
 
 ## Football
 
-See [Football deployment and key rotation](docs/football-deployment.md) for Hostinger service setup, data transfer, MySQL drafts, validation and the credential that must be rotated. All Tools routes require sign-in. The Python service source is in `services/football`; its persistent data is stored outside deployment releases.
+Football runs inside the existing Node app and stores its complete compressed source data, game records, provider caches and account state in MySQL. No Python service or separate server is required. Administrators import and resume seasons from Football Settings. See [Football deployment](docs/football-deployment.md) for Node 24 deployment, storage limits and Google sign-in URIs. All Tools routes require sign-in.
