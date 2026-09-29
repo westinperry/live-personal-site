@@ -316,7 +316,10 @@ export async function syncStep(body: Data): Promise<Data> {
     if (!locked) return { ...(await importState(db)), busy: true };
     let state = await importState(db);
     if (!body.job_id) {
-      if (state.status === "paused" && body.reset !== true) return state;
+      if (["paused", "failed"].includes(state.status) && body.reset !== true) return state;
+      // A bulk setup can resume across page closes without browser storage.
+      if (body.mode === "all" && state.mode === "all" &&
+          (state.remaining?.length || ["paused", "failed"].includes(state.status))) return state;
 
       const nfl = await sleeper.state();
       const current = integer(
@@ -325,7 +328,17 @@ export async function syncStep(body: Data): Promise<Data> {
         2000,
         2100,
       );
-      const year = integer(body.year ?? current, "season", 1999, current);
+      let queue: number[] = [];
+      if (body.mode === "all") {
+        const [stored] = await db.query<RowDataPacket[]>(
+          "SELECT season FROM football_seasons WHERE replay_generation IS NOT NULL AND replay_generation=generation",
+        );
+        const complete = new Set(stored.map((row) => Number(row.season)));
+        queue = Array.from({ length: current - 1999 + 1 }, (_, i) => current - i)
+          .filter((season) => !complete.has(season));
+      }
+      const year = body.mode === "all" ? (queue[0] ?? current)
+        : integer(body.mode === "latest" ? current : body.year ?? current, "season", 1999, current);
       const generation = randomUUID();
       await cleanup(db, generation);
       state = {
@@ -333,8 +346,12 @@ export async function syncStep(body: Data): Promise<Data> {
         year,
         current,
         step: 0,
-        status: "paused",
-        include_plays: body.include_plays === true,
+        status: body.mode === "all" && !queue.length ? "completed" : "paused",
+        mode: body.mode === "all" ? "all" : "single",
+        remaining: queue.slice(1),
+        total: body.mode === "all" ? queue.length : 1,
+        position: 1,
+        include_plays: body.mode === "all" || body.mode === "latest" || body.include_plays === true,
         records: 0,
         plays: 0,
         warnings: [],
@@ -343,6 +360,18 @@ export async function syncStep(body: Data): Promise<Data> {
       return state;
     }
     if (body.job_id !== state.job_id || body.step !== state.step) return state; // Idempotent retries after a lost response.
+    if (state.status === "completed" && state.mode === "all" && state.remaining?.length) {
+      const generation = randomUUID();
+      await cleanup(db, generation);
+      state = {
+        ...state, job_id: generation, year: state.remaining[0],
+        remaining: state.remaining.slice(1), position: state.position + 1,
+        step: 0, status: "paused", records: 0, plays: 0, warnings: [],
+      };
+      delete state.error;
+      await saveState(db, state);
+      return state;
+    }
     if (!["paused", "failed"].includes(state.status)) return state;
     const year = state.year,
       generation = state.job_id;

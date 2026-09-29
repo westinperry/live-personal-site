@@ -6,8 +6,9 @@
 2. Keep the existing MySQL and Firebase environment variables. Football uses the same MySQL connection as the website.
 3. Keep **`npm run build`** as the build command and **`node build`** as the start command. The build applies `007_football_node.sql` before compiling the app.
 4. Redeploy the updated source from the usual GitHub or file-upload workflow.
-5. Sign in as an administrator and open **Football → Settings**. Select a season and click **Import or refresh season**. Keep the page open while each step runs. If interrupted, reopen Settings and use **Resume**.
-6. Import the preceding season too for the Bets model's historical inputs. Any available season from 1999 onward can be imported; importing another year does not remove existing years.
+5. Sign in as an administrator and open **Football → Settings**. Click **Import all seasons** to queue every missing complete season from the provider's latest NFL season back to 1999, including full play-by-play. Seasons whose statistics and replay revisions match are skipped.
+6. Keep the page open while importing. The queue and current step are saved in MySQL. Use **Pause after this step** to stop safely, then **Resume all seasons** to continue, including after reopening the page. A failed step or storage limit stops the queue and preserves existing history.
+7. Use **Refresh latest season** for new games and statistics; the provider selects the NFL season. For a specific year, expand **Import or refresh a specific season**. Starting a latest-season or specific-season import replaces the pending queue; **Import all seasons** can rebuild it from seasons still missing complete data.
 
 `FOOTBALL_SERVICE_URL`, `FOOTBALL_SERVICE_KEY`, Docker, Python, a VPS, SSH commands, and a separately scheduled worker are no longer part of the website deployment. Old service variables may be removed from hPanel. The old Python source remains in `services/football` as a reference and is not invoked by the website.
 
