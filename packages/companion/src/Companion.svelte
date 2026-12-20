@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
-  import type { Anchors, Stop } from './anchors.js';
+  import type { Anchors, PathLayout, Stop } from './anchors.js';
   import { destination, supported, type Character, type Phase } from './core.js';
   import type SceneComponent from './Scene.svelte';
 
@@ -9,12 +9,14 @@
     actor,
     suspended = false,
     graphics = true,
+    connected = false,
     preference = 'companion-hidden'
   }: {
     anchors: Anchors;
     actor: Character;
     suspended?: boolean;
     graphics?: boolean;
+    connected?: boolean;
     preference?: string;
   } = $props();
   let Scene = $state.raw<typeof SceneComponent>();
@@ -25,6 +27,8 @@
   let failed = $state(false);
   let ready = $state(false);
   let active = $state.raw<Stop>();
+  let path = $state.raw<PathLayout>();
+  const linked = $derived(!!path);
   let lastStation: symbol | undefined;
   let walk = $state(false);
   let phase = $state<Phase>('suspended');
@@ -35,6 +39,7 @@
   let position = $state('');
   let current = $derived(suspended || hidden ? undefined : active);
   let still = $derived(!graphics || reduced || failed);
+  const connectedLayout = $derived(connected && !hidden && !still);
   let measure = () => {};
 
   onMount(() => {
@@ -61,7 +66,11 @@
 
   $effect(() => {
     const entries = $anchors;
+    const connect = connectedLayout && entries.length > 1;
+    const stops = entries.map((entry) => entry.stop);
+    if (!connect) path = undefined;
     if (suspended || !entries.length) {
+      path = undefined;
       active = undefined;
       return;
     }
@@ -83,6 +92,26 @@
         scrollY + innerHeight >= document.documentElement.scrollHeight - 2,
         previous
       );
+      if (connect && spots.length === stops.length) {
+        const between = spots[0].top < 0 && spots[spots.length - 1].bottom > innerHeight;
+        const station = next ?? (between ? previous ?? spots.find((s) => s.top > 0) : undefined);
+        if (station) {
+          path = {
+            stops,
+            centers: spots.map((s) => s.top + s.height / 2),
+            index: spots.indexOf(station),
+            height: station.height,
+            viewport: innerHeight
+          };
+          walk = false;
+          active = station.stop;
+          lastStation = station.key;
+          position = style(station) +
+            `;--track-top:${-station.top}px;--track-height:${innerHeight}px`;
+          return;
+        }
+        path = undefined;
+      }
       if (next && next === previous) {
         position = style(next);
         return;
@@ -147,8 +176,10 @@
     const stop = current;
     const disabled = still;
     if (disabled) walk = false;
-    ready = false;
-    phase = stop ? (disabled ? 'idle' : 'arriving') : 'suspended';
+    if (!linked || !stop) {
+      ready = false;
+      phase = stop ? (disabled ? 'idle' : 'arriving') : 'suspended';
+    }
     menu = false;
     dialogue = '';
   });
@@ -172,7 +203,7 @@
   }
   export function perform(id: string) {
     const choice = current?.actions.find((c) => c.id === id);
-    if (!choice || phase === 'acting' || phase === 'walking' || paused) return;
+    if (!choice || phase !== 'idle' || paused) return;
     const available = supported(actor, choice);
     if (!still && ready && available && choice.steps && !scene?.play(choice)) return;
     dialogue = available ? choice.text : (choice.fallback ?? choice.text);
@@ -191,10 +222,12 @@
 />
 <div
   class="companion"
+  class:linked
+  class:connected={connectedLayout}
   style={position}
   hidden={!active || suspended}
   data-stop={current?.id}
-  data-phase={still ? 'still' : dialogue && phase === 'idle' ? 'talking' : phase}
+  data-phase={still ? 'still' : linked && !ready ? 'arriving' : dialogue && phase === 'idle' ? 'talking' : phase}
 >
   {#if !hidden}
     <div class="art">
@@ -206,8 +239,13 @@
               {actor}
               stop={current}
               {walk}
+              {path}
               {paused}
               status={(value) => {
+                if (value === 'walking' || value === 'arriving') {
+                  menu = false;
+                  dialogue = '';
+                }
                 phase = value;
                 ready = value !== 'suspended';
               }}
@@ -284,6 +322,37 @@
   .art > div {
     width: 150%;
   }
+  /* On a shared path only the controls follow the selected landing.
+     The same canvas spans the clear column between all stations. */
+  .linked .art {
+    inset: 0;
+  }
+  .linked .art > div {
+    position: absolute;
+    top: var(--track-top);
+    width: 100%;
+    height: var(--track-height);
+  }
+  .linked .art img {
+    left: 35%;
+    width: 55%;
+  }
+  .linked .prop {
+    left: 43%;
+    width: 21%;
+  }
+  .linked .trigger {
+    left: 32%;
+  }
+  .linked .panel {
+    left: 0;
+    right: 68%;
+  }
+  .linked .preference {
+    left: 0;
+    right: auto;
+  }
+  .linked:is([data-phase='walking'], [data-phase='arriving']) :is(.panel, .prop, .trigger),
   .companion[data-phase='walking'] .trigger {
     visibility: hidden;
   }

@@ -107,7 +107,7 @@ export function lighting() {
   return lights;
 }
 
-function shadow() {
+export function addShadow(parent: Object3D, y = 0) {
   const root = new Group();
   for (let i = 0; i < 8; i++) {
     const disc = new Mesh(
@@ -123,7 +123,16 @@ function shadow() {
     disc.scale.y = 0.7;
     root.add(disc);
   }
+  root.position.y = y;
+  parent.add(root);
   return root;
+}
+
+export function waitingPoint(actor: Character, stop: Stop, stage: Stage) {
+  const point = new Vector3(...(actor.approaches?.[stop.id] ?? stop.approach ?? [0.92, 0, 0]));
+  point.add(stage.root.position);
+  point.x += 0.23;
+  return point;
 }
 
 export function arrive(
@@ -132,21 +141,17 @@ export function arrive(
   stop: Stop,
   stage: Stage,
   status: (phase: Phase) => void,
-  walk = false
+  mode: 'idle' | 'walk' | 'connected' = 'idle'
 ) {
   const { body, blend, mixer, sockets, joints } = rig;
   const { root, prop } = stage;
   const timeline = new Timeline();
-  const shade = shadow();
-  body.add(shade);
-  const ground = shadow();
-  ground.position.y = -root.position.y;
-  root.add(ground);
-  const target = new Vector3(...(actor.approaches?.[stop.id] ?? stop.approach ?? [0.92, 0, 0])).add(
-    root.position
-  );
-  const waiting = target.clone();
-  waiting.x += 0.23;
+  // Connected stations keep their shadows between visits.
+  const shade = mode === 'connected' ? undefined : addShadow(body);
+  if (mode !== 'connected') addShadow(root, -root.position.y);
+  const waiting = waitingPoint(actor, stop, stage);
+  const target = waiting.clone();
+  target.x -= 0.23;
   const yaw = stop.yaw ?? -0.4;
   const home = prop?.parent;
   const rest = prop?.clone(false);
@@ -160,7 +165,7 @@ export function arrive(
   let frame: ReturnType<NonNullable<Stage['routine']>>;
   let moving = true;
   const start = waiting.clone();
-  let walking = walk;
+  let walking = mode === 'walk';
   let settling = 0;
   let attached = false;
   body.position.copy(waiting);
@@ -238,13 +243,17 @@ export function arrive(
     }
     return moving;
   }
+  function leave() {
+    timeline.cancel();
+    restore();
+    if (shade) dispose(shade);
+  }
   return {
     action,
     update,
+    leave,
     destroy() {
-      timeline.cancel();
-      restore();
-      dispose(shade);
+      leave();
       dispose(root);
       body.removeFromParent();
     }

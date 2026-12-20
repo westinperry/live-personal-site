@@ -10,6 +10,7 @@
   <Companion
     {anchors}
     actor={rogue}
+    connected={page.url.pathname === '/'}
     graphics={env.PUBLIC_COMPANION !== 'still'}
     suspended={$viewing || $navigationOpen}
   />

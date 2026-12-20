@@ -105,7 +105,7 @@ export function camera(): Stage {
     routine(id, rig) {
       if (id !== 'picture') return;
       const { grip: pickupAt, release, shutter } = rig.markers;
-      const rest = position(prop).add(new Vector3(0.11, 0, 0.02));
+      const rest = prop.position.clone();
       return (step, t) => {
         if (step.clip === 'walk') return;
         const up = position(rig.actor).add(new Vector3(-0.46, 1.52, 0.23));
@@ -120,7 +120,7 @@ export function camera(): Stage {
               0.4 * ease((t - 0.94) / 0.34)
             : 0.6 * (1 - ease(t / release));
         const weight = pickup ? ease(t / 0.45) : shoot ? 1 : 1 - ease((t - release - 0.02) / 0.53);
-        const grip = rest.clone().lerp(up, lift);
+        const grip = root.localToWorld(rest.clone()).add(new Vector3(0.11, 0, 0.02)).lerp(up, lift);
         reach(rig, 'right', grip, weight);
         reach(rig, 'left', grip.clone().add(new Vector3(0.08, -0.13, 0.26)), weight * lift);
       };

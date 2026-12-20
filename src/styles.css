@@ -34,3 +34,23 @@
   .hero:has(.landing),.split-intro:has(.landing){grid-template-rows:auto auto}
   .hero:has(.landing) .hero-image,.split-intro:has(.landing) .editorial-image{height:50dvh}
 }
+
+/* A clear walking path from the fence past Recent Photos to the workbench. */
+body:has(.companion.connected) main {
+  --trail-width: clamp(88px, 10vw, 110px);
+}
+body:has(.companion.connected) main .landing {
+  margin-right: 0;
+}
+body:has(.companion.connected) main .hero .landing {
+  right: 0;
+}
+body:has(.companion.connected) main .home-section .section-head,
+body:has(.companion.connected) main .home-section .ledger,
+body:has(.companion.connected) main #home-content .photo-grid {
+  margin-right: var(--trail-width);
+}
+body:has(.companion.connected) main .section-head {
+  flex-wrap: wrap;
+  gap: .3rem 1rem;
+}

@@ -165,3 +165,31 @@ test('walks only after the old station leaves, once per change, in either direct
   await scroll(0);
   await expect(scene(page)).toHaveAttribute('data-phase', 'idle');
 });
+
+test('the cowboy stays on screen between the camera and laptop on a phone', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto('/');
+  await idle(page, 'fence');
+  const camera = page.locator('[data-landing=camera]');
+  const laptop = page.locator('[data-landing=laptop]');
+  await camera.evaluate((n) => n.scrollIntoView({ block: 'start', behavior: 'instant' }));
+  await idle(page, 'camera');
+  const canvas = page.locator('canvas');
+  await canvas.evaluate((n) => (n.dataset.original = 'true'));
+
+  for (const [name, station] of [['laptop', laptop], ['camera', camera]] as const) {
+    const from = await camera.boundingBox();
+    const to = await laptop.boundingBox();
+    const gap = (from!.y + from!.height + to!.y - 740) / 2;
+    await page.evaluate((top) => scrollBy({ top, behavior: 'instant' }), gap);
+    await expect(camera).not.toBeInViewport();
+    await expect(laptop).not.toBeInViewport();
+    await expect(scene(page)).toHaveAttribute('data-phase', 'arriving');
+    await expect(canvas).toBeInViewport({ ratio: 0.99 });
+    await expect(page.locator('.trigger')).toBeHidden();
+    await station.evaluate((n) => n.scrollIntoView({ block: 'center', behavior: 'instant' }));
+    await expect(scene(page)).toHaveAttribute('data-phase', 'walking');
+    await expect(canvas).toHaveAttribute('data-original', 'true');
+    await idle(page, name);
+  }
+});

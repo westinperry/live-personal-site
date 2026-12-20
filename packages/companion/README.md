@@ -16,7 +16,9 @@ Copy [example/App.svelte](example/App.svelte) into your app. Save [RobotExpressi
 
 ## Add a stop
 
-Create one `createAnchors()` per host. In a shared parent, pass it to `<Companion {anchors} {actor}/>` and bind each empty landing element with `use:anchors.register={stop}`. Reserve about 360 × 158 CSS pixels, away from links and inputs. Put the host outside transformed ancestors. The actor starts at rest and keeps the current landing area until it leaves the viewport. A different visible landing triggers a single walk after a 120 ms settling period. An offscreen stop cannot capture input.
+Create one `createAnchors()` per host. In a shared parent, pass it to `<Companion {anchors} {actor}/>` and bind each empty landing element with `use:anchors.register={stop}`. Reserve about 360 × 158 CSS pixels, away from links and inputs. Put the host outside transformed ancestors. The actor starts at rest and keeps the current landing until it leaves the viewport. By default, a different visible landing triggers a single walk after a 120 ms settling period.
+
+Use `<Companion {anchors} {actor} connected />` for a continuous vertical walk between nearby sections. Register equal-sized landings in document order with a common right edge. Leave a clear column along that edge between landings, roughly 70% of a landing’s height in width. This mode loads all registered props together, keeps them anchored to their landings and moves a single character between them. The walker waits in the column when neither landing is visible. Reduced motion and the still fallback use the individual landings.
 
 ```ts
 import type { Stop } from '@westinperry/companion';

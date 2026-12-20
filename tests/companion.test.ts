@@ -6,7 +6,8 @@ import { robot } from '../src/lib/companion/characters/robot';
 import { camera, laptop } from '../src/lib/companion/stops';
 import { camera as buildCamera } from '../src/lib/companion/props';
 import { arrive } from '../packages/companion/src/renderer';
-import { AnimationMixer, Group } from 'three';
+import { createTrail } from '../packages/companion/src/trail';
+import { AnimationMixer, Group, OrthographicCamera, Scene, Vector3 } from 'three';
 
 const picture = camera.actions[0];
 
@@ -31,6 +32,58 @@ describe('companion', () => {
     leaving.top = 800;
     expect(destination([entering, leaving], 800, false, leaving)).toBe(entering);
     expect(destination([leaving], 800, false, leaving)).toBeUndefined();
+  });
+  it('walks the same rig between fixed props, including equal-height scroll jumps', () => {
+    const scene = new Scene();
+    const view = new OrthographicCamera(-180, 180, 400, -400);
+    view.zoom = 50;
+    const body = new Group();
+    const blend = vi.fn();
+    const rig = { body, mixer: new AnimationMixer(body), blend, sockets: {}, joints: {} };
+    const stops = [camera, laptop()];
+    const stages = [{ root: new Group() }, { root: new Group() }];
+    const status = vi.fn();
+    const trail = createTrail(scene, view, rig, rogue, stops, stages, status);
+    const layout = { stops, centers: [200, 1300], viewport: 800, index: 0, height: 150 };
+    const position = () => body.getWorldPosition(new Vector3()).multiplyScalar(view.zoom);
+    const step = () => trail.update(1 / 60, layout);
+    step();
+    const walker = body.parent;
+    const start = position();
+    layout.centers = [-900, 200];
+    layout.index = 1;
+    step();
+    expect(blend).toHaveBeenLastCalledWith('walk');
+    expect(position().distanceTo(start)).toBeLessThan(5);
+    const desk = stages[1].root.getWorldPosition(new Vector3());
+    for (let i = 0; i < 15; i++) step();
+    expect(position().x).toBeGreaterThan(start.x + 10);
+    expect(stages[1].root.getWorldPosition(new Vector3())).toEqual(desk);
+    for (let i = 0; i < 100; i++) step();
+    expect(status).toHaveBeenLastCalledWith('idle');
+    expect(body.parent).toBe(walker);
+
+    layout.centers = [-150, 950];
+    step();
+    const bottom = position();
+    layout.centers = [130, 1230];
+    layout.index = 0;
+    for (let i = 0; i < 24; i++) step();
+    const halfway = position();
+    expect(halfway.y).toBeGreaterThan(bottom.y + 100);
+    expect(halfway.y).toBeLessThan(400 - 130);
+    expect(status).toHaveBeenLastCalledWith('walking');
+    // A reversal should turn the existing walk around without a jump.
+    layout.centers = [-500, 600];
+    layout.index = 1;
+    step();
+    expect(position().distanceTo(halfway)).toBeLessThan(8);
+    for (let i = 0; i < 180; i++) step();
+    expect(position().y).toBeCloseTo(400 - 600);
+    expect(status).toHaveBeenLastCalledWith('idle');
+    trail.destroy();
+    expect(scene.children).toHaveLength(0);
+    expect(body.parent).toBeNull();
   });
   it('keeps the same prop registered at two independent stops', () => {
     const anchors = createAnchors();

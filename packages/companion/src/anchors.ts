@@ -50,3 +50,12 @@ export function createAnchors() {
   };
 }
 export type Anchors = ReturnType<typeof createAnchors>;
+
+/** Equal-sized stations in document order, aligned in one CSS column. */
+export interface PathLayout {
+  stops: Stop[];
+  centers: number[];
+  index: number;
+  height: number;
+  viewport: number;
+}
