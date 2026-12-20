@@ -7,12 +7,14 @@
   let {
     actor,
     stop,
+    walk,
     paused,
     status,
     fail
   }: {
     actor: Character;
     stop?: Stop;
+    walk: boolean;
     paused: boolean;
     status: (value: Phase) => void;
     fail: () => void;
@@ -26,11 +28,13 @@
   scene.add(lights);
   $effect(() => {
     const { width, height } = $size;
+    // The left two thirds frame the station. The extra third is the approach.
     view.left = -width / 2;
     view.right = width / 2;
     view.bottom = -height / 2;
     view.top = height / 2;
-    view.zoom = Math.min(width / 3.5, height / 2.95) || 1;
+    view.zoom = Math.min((width * 2 / 3) / 3.5, height / 2.95) || 1;
+    view.position.x = width / (6 * view.zoom);
     view.updateProjectionMatrix();
     invalidate();
   });
@@ -72,7 +76,7 @@
           return;
         }
         scene.add(model.body, stage.root);
-        runtime = arrive(model, actor, here, stage, status);
+        runtime = arrive(model, actor, here, stage, status, walk);
         moving = true;
         invalidate();
       })

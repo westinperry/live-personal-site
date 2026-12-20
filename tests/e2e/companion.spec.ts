@@ -135,3 +135,33 @@ test('leaving About during its delayed module load never revives that scene', as
   await page.locator('.trigger').click();
   await expect(scene(page)).not.toContainText('Samoyed');
 });
+
+test('walks only after the old station leaves, once per change, in either direction', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/');
+  await idle(page, 'fence');
+  const scroll = async (top: number) => {
+    await page.evaluate((top) => scrollTo({ top, behavior: 'instant' }), top);
+    await page.waitForTimeout(260);
+  };
+  const fence = await page.locator('[data-landing=fence]').boundingBox();
+  const camera = await page.locator('[data-landing=camera]').boundingBox();
+  const exit = Math.ceil(fence!.y + fence!.height);
+  await scroll(exit - 1);
+  await expect(scene(page)).toHaveAttribute('data-stop', 'fence');
+  await scroll(exit);
+  await expect(scene(page)).toHaveAttribute('data-phase', 'walking');
+  await idle(page, 'camera');
+  await scroll(exit + 12);
+  await expect(scene(page)).toHaveAttribute('data-phase', 'idle');
+
+  // The camera stays active while its last pixel is visible at the bottom.
+  const reverseExit = Math.floor(camera!.y - 800);
+  await scroll(reverseExit + 1);
+  await expect(scene(page)).toHaveAttribute('data-stop', 'camera');
+  await scroll(reverseExit);
+  await expect(scene(page)).toHaveAttribute('data-phase', 'walking');
+  await idle(page, 'fence');
+  await scroll(0);
+  await expect(scene(page)).toHaveAttribute('data-phase', 'idle');
+});

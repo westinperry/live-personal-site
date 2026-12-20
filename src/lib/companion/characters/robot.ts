@@ -6,7 +6,7 @@ export const robot: Character = {
   yaw: 0,
   speed: 1.55,
   art: '/companion/visitor.svg',
-  alt: 'A hooded traveler stands in for the robot.',
+  alt: 'A little cowboy stands in for the robot.',
   clips: {
     idle: 'Idle',
     walk: 'Walking',

@@ -67,6 +67,8 @@ export async function loadActor(actor: Character, signal: AbortSignal) {
     }
     const joints: Record<string, Object3D> = {};
     for (const [key, name] of Object.entries(actor.joints)) joints[key] = find(name);
+    await actor.customize?.(model, joints);
+    signal.throwIfAborted();
     const sockets: Record<string, Object3D> = {};
     for (const [key, value] of Object.entries(actor.sockets)) {
       const socket = (sockets[key] = new Group());
@@ -86,6 +88,7 @@ export async function loadActor(actor: Character, signal: AbortSignal) {
       const next = mixer.clipAction(clips.get(actor.clips[name])!);
       if (next === playing) return;
       next.reset().play();
+      if (name === 'walk') next.setEffectiveTimeScale(actor.walkRate ?? 1);
       if (playing) next.crossFadeFrom(playing, 0.13, false);
       playing = next;
     }
@@ -128,7 +131,8 @@ export function arrive(
   actor: Character,
   stop: Stop,
   stage: Stage,
-  status: (phase: Phase) => void
+  status: (phase: Phase) => void,
+  walk = false
 ) {
   const { body, blend, mixer, sockets, joints } = rig;
   const { root, prop } = stage;
@@ -156,15 +160,22 @@ export function arrive(
   let frame: ReturnType<NonNullable<Stage['routine']>>;
   let moving = true;
   const start = waiting.clone();
-  let walking = true;
+  let walking = walk;
   let settling = 0;
   let attached = false;
   body.position.copy(waiting);
-  body.position.x += 0.89;
-  body.rotation.y = -Math.PI / 2;
-  blend('walk');
+  if (walking) {
+    body.position.x += 2.65;
+    body.rotation.y = -Math.PI / 2;
+    blend('walk');
+    status('walking');
+  } else {
+    body.rotation.y = yaw;
+    blend('idle');
+    settling = 0.18;
+    status('idle');
+  }
   mixer.update(0);
-  status('walking');
 
   function finish() {
     attached = false;

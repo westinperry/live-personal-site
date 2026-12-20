@@ -16,7 +16,7 @@ Copy [example/App.svelte](example/App.svelte) into your app. Save [RobotExpressi
 
 ## Add a stop
 
-Create one `createAnchors()` per host. In a shared parent, pass it to `<Companion {anchors} {actor}/>` and bind each empty landing element with `use:anchors.register={stop}`. Reserve about 360 × 158 CSS pixels, away from links and inputs. Put the host outside transformed ancestors. It follows the most relevant visible landing area. An offscreen stop cannot capture input.
+Create one `createAnchors()` per host. In a shared parent, pass it to `<Companion {anchors} {actor}/>` and bind each empty landing element with `use:anchors.register={stop}`. Reserve about 360 × 158 CSS pixels, away from links and inputs. Put the host outside transformed ancestors. The actor starts at rest and keeps the current landing area until it leaves the viewport. A different visible landing triggers a single walk after a 120 ms settling period. An offscreen stop cannot capture input.
 
 ```ts
 import type { Stop } from '@westinperry/companion';
@@ -37,7 +37,7 @@ The optional `direct` points to a choice for the left-side prop hit target. Use 
 
 ## Replace the actor or implement a routine
 
-Supply a self-contained GLB with a ground-level origin, +Y up and +Z forward. Aim for about 2.2 units tall after applying `scale`. Use `floor` in scene units, `yaw` in radians and walking `speed` in units per second. Map logical clip keys to the GLB names, including `idle` and `walk`. Map joint keys and socket nodes to original glTF names. Socket offsets use the node's local axes. Include accessible fallback `art` and `alt`. Use a keyed host when changing actor. The example includes a complete manifest.
+Supply a self-contained GLB with a ground-level origin, +Y up and +Z forward. Aim for about 2.2 units tall after applying `scale`. Use `floor` in scene units, `yaw` in radians and walking `speed` in units per second. Set `walkRate` to adjust playback for the rig’s stride. Use the optional async `customize(model, joints)` callback to add accessories to mapped bones after loading. Keep Three.js imports in a dynamically imported module. Map logical clip keys to the GLB names, including `idle` and `walk`. Map joint keys and socket nodes to original glTF names. Socket offsets use the node's local axes. Include accessible fallback `art` and `alt`. Use a keyed host when changing actor. The example includes a complete manifest.
 
 For props, set `create: async () => (await import('./desk')).createDesk()`. Return a new `Stage` each time with a Three.js `root`, an optional movable child `prop`, and optionally `routine`. The host owns and disposes those meshes, geometries, textures and materials. Avoid shared GPU resources across stages. The actor approaches the root plus the stop's offset in world axes. Override the offset by stop ID in `actor.approaches`. A step with clip key `walk` closes the final gap.
 

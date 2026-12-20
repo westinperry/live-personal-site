@@ -25,6 +25,8 @@
   let failed = $state(false);
   let ready = $state(false);
   let active = $state.raw<Stop>();
+  let lastStation: symbol | undefined;
+  let walk = $state(false);
   let phase = $state<Phase>('suspended');
   let menu = $state(false);
   let dialogue = $state('');
@@ -66,30 +68,36 @@
     let frame = 0;
     let timer = 0;
     let pending: Stop | undefined;
-    function read() {
+    function read(settled = false) {
       frame = 0;
       const spots = entries
-        .map(({ node, stop }) => {
+        .map(({ key, node, stop }) => {
           const { top, bottom, left, width, height } = node.getBoundingClientRect();
-          return { stop, top, bottom, left, width, height };
+          return { key, stop, top, bottom, left, width, height };
         })
         .filter((s) => s.width && s.height);
+      const previous = spots.find((s) => s.stop === active);
       const next = destination(
         spots,
         innerHeight,
-        scrollY + innerHeight >= document.documentElement.scrollHeight - 2
+        scrollY + innerHeight >= document.documentElement.scrollHeight - 2,
+        previous
       );
-      const previous = spots.find((s) => s.stop === active);
-      if (previous) position = style(previous);
-      if (!previous || previous.bottom <= 0 || previous.top >= innerHeight) active = undefined;
+      if (next && next === previous) {
+        position = style(next);
+        return;
+      }
+      active = undefined;
       if (next?.stop !== pending) {
         clearTimeout(timer);
         pending = next?.stop;
-        if (pending)
-          timer = window.setTimeout(() => {
-            active = pending;
-            read();
-          }, 120);
+        // Recheck both rectangles after settling, before starting any animation.
+        if (pending) timer = window.setTimeout(() => read(true), 120);
+      } else if (settled && next) {
+        walk = !hidden && !still && lastStation !== undefined && lastStation !== next.key;
+        lastStation = next.key;
+        position = style(next);
+        active = next.stop;
       }
     }
     function style(s: { top: number; left: number; width: number; height: number }) {
@@ -106,7 +114,7 @@
       );
     }
     function schedule() {
-      if (!frame) frame = requestAnimationFrame(read);
+      if (!frame) frame = requestAnimationFrame(() => read());
     }
     measure = schedule;
     const resize = new ResizeObserver(schedule);
@@ -138,12 +146,14 @@
   $effect(() => {
     const stop = current;
     const disabled = still;
+    if (disabled) walk = false;
     ready = false;
     phase = stop ? (disabled ? 'idle' : 'arriving') : 'suspended';
     menu = false;
     dialogue = '';
   });
   function toggle() {
+    walk = false;
     hidden = !hidden;
     try {
       localStorage.setItem(preference, hidden ? '1' : '0');
@@ -195,6 +205,7 @@
               bind:this={scene}
               {actor}
               stop={current}
+              {walk}
               {paused}
               status={(value) => {
                 phase = value;
@@ -205,7 +216,7 @@
           </div>
         </svelte:boundary>
       {/if}
-      {#if !ready || still}
+      {#if still || (!ready && !walk)}
         <img src={actor.art} alt={actor.alt} />
       {/if}
       {#if current?.direct}
@@ -268,6 +279,13 @@
     width: 100%;
     height: 100%;
     object-fit: contain;
+  }
+  /* Extend the drawing surface into the empty space to the right during travel. */
+  .art > div {
+    width: 150%;
+  }
+  .companion[data-phase='walking'] .trigger {
+    visibility: hidden;
   }
   img {
     position: absolute;

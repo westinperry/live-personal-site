@@ -7,12 +7,14 @@
   let {
     actor,
     stop,
+    walk,
     paused,
     status,
     fail
   }: {
     actor: Character;
     stop?: Stop;
+    walk: boolean;
     paused: boolean;
     status: (value: Phase) => void;
     fail: () => void;
@@ -24,5 +26,5 @@
 </script>
 
 <Canvas renderMode="on-demand" dpr={[1, 1.5]} shadows={false} toneMapping={NoToneMapping}>
-  <Stage bind:this={stage} {actor} {stop} {paused} {status} {fail} />
+  <Stage bind:this={stage} {actor} {stop} {walk} {paused} {status} {fail} />
 </Canvas>

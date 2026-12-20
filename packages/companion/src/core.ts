@@ -1,3 +1,5 @@
+import type { Group, Object3D } from 'three';
+
 export type Point = [number, number, number];
 export interface Character {
   model: string;
@@ -5,12 +7,14 @@ export interface Character {
   floor: number;
   yaw: number;
   speed: number;
+  walkRate?: number;
   art: string;
   alt: string;
   clips: Record<string, string> & { idle: string; walk: string };
   joints: Record<string, string>;
   sockets: Record<string, { node: string; offset: Point }>;
   hidden?: string[];
+  customize?: (model: Group, joints: Record<string, Object3D>) => Promise<void>;
   markers?: Record<string, number>;
   approaches?: Record<string, Point>;
 }
@@ -52,9 +56,12 @@ export function supported(actor: Character, choice: Choice) {
 export function destination<T extends { top: number; bottom: number }>(
   spots: T[],
   height: number,
-  end: boolean
+  end: boolean,
+  current?: T
 ) {
   const visible = spots.filter((s) => s.bottom > 0 && s.top < height);
+  // Stay put through overlap, even if the next station crosses the reading line.
+  if (current && visible.includes(current)) return current;
   if (end) return visible.at(-1);
   const distance = (s: T) =>
     Math.max(s.top - Math.round(height * 0.55), Math.round(height * 0.55) - s.bottom, 0);

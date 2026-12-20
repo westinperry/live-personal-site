@@ -6,8 +6,10 @@ export const rogue: Character = {
   floor: 0,
   yaw: 0,
   speed: 1.46,
+  // Walking_A covers roughly 0.86 units per second at its native frame rate.
+  walkRate: 1.7,
   art: '/companion/visitor.svg',
-  alt: 'A small hooded traveler in a green cape.',
+  alt: 'A little cowboy in a curled brown hat, red bandana and blue denim.',
   clips: {
     idle: 'Idle',
     walk: 'Walking_A',
@@ -26,9 +28,11 @@ export const rogue: Character = {
     juggle: 'Idle',
     crouch: 'PickUp'
   },
-  hidden: ['Knife_Offhand', 'Knife', '1H_Crossbow', '2H_Crossbow', 'Throwable'],
+  customize: async (model, joints) => (await import('./cowboy')).outfit(model, joints),
+  hidden: ['Rogue_Cape', 'Knife_Offhand', 'Knife', '1H_Crossbow', '2H_Crossbow', 'Throwable'],
   joints: {
     hips: 'hips',
+    spine: 'spine',
     head: 'head',
     leftFoot: 'foot.l',
     rightFoot: 'foot.r',

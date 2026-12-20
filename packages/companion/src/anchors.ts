@@ -27,7 +27,7 @@ export interface Stop {
 }
 
 export function createAnchors() {
-  const entries = new Map<symbol, { node: HTMLElement; stop: Stop }>();
+  const entries = new Map<symbol, { key: symbol; node: HTMLElement; stop: Stop }>();
   const { subscribe, set } = writable([...entries.values()]);
   return {
     subscribe,
@@ -35,7 +35,7 @@ export function createAnchors() {
       const key = Symbol();
       const update = (stop: Stop) => {
         // Separate identity even when two elements use the same stop definition.
-        entries.set(key, { node, stop: { ...stop } });
+        entries.set(key, { key, node, stop: { ...stop } });
         set([...entries.values()]);
       };
       update(stop);

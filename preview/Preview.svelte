@@ -12,7 +12,7 @@
 <h1>Rig preview</h1>
 <label>
   Actor <select bind:value={actor}>
-    <option value={rogue}>Rogue</option><option value={robot}>RobotExpressive</option>
+    <option value={rogue}>Cowboy (Rogue)</option><option value={robot}>RobotExpressive</option>
   </select>
 </label>
 <label>

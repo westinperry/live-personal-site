@@ -19,6 +19,19 @@ describe('companion', () => {
     expect(destination([first, last], 250, true)).toBe(first);
     expect(destination([first, last], 200, false)).toBeUndefined();
   });
+  it('waits for the last visible pixel of the current station in either scroll direction', () => {
+    const leaving = { top: -150, bottom: 1 };
+    const entering = { top: 340, bottom: 500 };
+    expect(destination([leaving, entering], 800, true, leaving)).toBe(leaving);
+    leaving.bottom = 0;
+    expect(destination([leaving, entering], 800, false, leaving)).toBe(entering);
+    leaving.top = 799;
+    leaving.bottom = 950;
+    expect(destination([entering, leaving], 800, false, leaving)).toBe(leaving);
+    leaving.top = 800;
+    expect(destination([entering, leaving], 800, false, leaving)).toBe(entering);
+    expect(destination([leaving], 800, false, leaving)).toBeUndefined();
+  });
   it('keeps the same prop registered at two independent stops', () => {
     const anchors = createAnchors();
     const a = anchors.register({} as HTMLElement, camera);
