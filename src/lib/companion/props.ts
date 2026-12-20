@@ -39,6 +39,13 @@ const ease = (x: number) => {
   return v * v * (3 - 2 * v);
 };
 
+// For a standing rig, lean from the waist over the current animated pose.
+// The mixer supplies fresh joint rotations before each routine frame.
+export function lean(rig: Rig, angle: number) {
+  rig.joints.torso?.rotateX(angle);
+  rig.joints.neck?.rotateX(-angle * 0.5);
+}
+
 // Aim the arm chain in world space, preserving the shoulder and elbow lengths.
 export function reach(rig: Rig, side: 'left' | 'right', target: Vector3, weight = 1) {
   const shoulder = rig.joints[side + 'Arm'];
@@ -108,7 +115,6 @@ export function camera(): Stage {
       const rest = prop.position.clone();
       return (step, t) => {
         if (step.clip === 'walk') return;
-        const up = position(rig.actor).add(new Vector3(-0.46, 1.52, 0.23));
         const pickup = step.clip === 'cameraPickup';
         const shoot = step.clip === 'cameraShoot';
         const lift = pickup
@@ -120,9 +126,16 @@ export function camera(): Stage {
               0.4 * ease((t - 0.94) / 0.34)
             : 0.6 * (1 - ease(t / release));
         const weight = pickup ? ease(t / 0.45) : shoot ? 1 : 1 - ease((t - release - 0.02) / 0.53);
-        const grip = root.localToWorld(rest.clone()).add(new Vector3(0.11, 0, 0.02)).lerp(up, lift);
+        lean(rig, 0.46 * weight * (1 - lift));
+        const standing = !!rig.joints.torso;
+        const up = standing
+          ? position(rig.joints.head).add(new Vector3(-0.28, 0.08, 0.29))
+          : position(rig.actor).add(new Vector3(-0.46, 1.52, 0.23));
+        const handle = standing ? new Vector3(0.18, 0.04, -0.045) : new Vector3(0.11, 0, 0.02);
+        const grip = root.localToWorld(rest.clone()).add(handle).lerp(up, lift);
         reach(rig, 'right', grip, weight);
-        reach(rig, 'left', grip.clone().add(new Vector3(0.08, -0.13, 0.26)), weight * lift);
+        const support = standing ? new Vector3(-0.03, -0.15, 0.18) : new Vector3(0.08, -0.13, 0.26);
+        reach(rig, 'left', grip.clone().add(support), weight * lift);
       };
     }
   };
@@ -208,12 +221,15 @@ export function laptop(): Stage {
     root,
     routine(id, rig) {
       if (id !== 'type') return;
-      return (_, t) => {
+      return (step, t) => {
+        if (step.clip === 'walk') return;
+        const weight = ease(t / 0.36) * ease((2.7 - t) / 0.34);
+        lean(rig, 0.29 * weight);
         for (const sign of [-1, 1]) {
           const goal = root.localToWorld(
             new Vector3(0.29, 1.01 + sign * 0.052 * Math.sin(t * 24), sign * 0.26)
           );
-          reach(rig, sign === 1 ? 'left' : 'right', goal, ease(t / 0.36) * ease((2.7 - t) / 0.34));
+          reach(rig, sign === 1 ? 'left' : 'right', goal, weight);
         }
       };
     }

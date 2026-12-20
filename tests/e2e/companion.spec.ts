@@ -1,5 +1,8 @@
+import { existsSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 
+const hasBeach = existsSync('src/lib/companion/characters/generated/beach.json');
+const model = hasBeach ? 'Beach.bin' : 'Rogue.glb';
 const scene = (page: Page) => page.locator('.companion');
 async function idle(page: Page, stop: string) {
   await expect(scene(page)).toHaveAttribute('data-stop', stop);
@@ -61,7 +64,7 @@ test('one actor across navigation, interrupted actions and viewer suspension', a
   await idle(page, 'laptop');
   await expect(page.locator('canvas')).toHaveAttribute('data-first', 'yes');
   await expect(scene(page)).not.toContainText(/dog|Samoyed/);
-  expect(requests.filter((u) => u.endsWith('Rogue.glb'))).toHaveLength(1);
+  expect(requests.filter((u) => u.endsWith(model))).toHaveLength(1);
   await page.goBack();
   await expect(scene(page)).toHaveAttribute('data-entry', 'bottom-left');
   await idle(page, 'friend');
@@ -110,7 +113,7 @@ for (const failure of ['WebGL', 'model', 'texture'])
       await page.addInitScript(() => {
         HTMLCanvasElement.prototype.getContext = () => null;
       });
-    if (failure === 'model') await page.route('**/Rogue.glb', (r) => r.abort());
+    if (failure === 'model') await page.route('**/' + model, (r) => r.abort());
     if (failure === 'texture')
       await page.addInitScript(() => {
         window.createImageBitmap = async () => {
@@ -121,6 +124,7 @@ for (const failure of ['WebGL', 'model', 'texture'])
     await expect(scene(page)).toHaveAttribute('data-phase', 'still', { timeout: 10000 });
     await expect(scene(page)).not.toHaveAttribute('data-entry');
     await expect(scene(page).getByRole('img')).toBeVisible();
+    if (hasBeach) await expect(scene(page).getByRole('img')).toHaveAttribute('src', '/companion/beach.png');
     await choose(page, 'Take a picture');
     await expect(scene(page)).toContainText('Click.');
   });

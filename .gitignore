@@ -21,3 +21,8 @@ personal-website-*-*.json
 **/__pycache__/
 **/.pytest_cache/
 packages/companion/dist/
+
+# Licensed companion sources and locally prepared web assets
+/char/
+/src/lib/companion/characters/generated/
+/static/companion/models/Beach.bin

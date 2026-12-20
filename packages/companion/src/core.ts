@@ -3,6 +3,8 @@ import type { Group, Object3D } from 'three';
 export type Point = [number, number, number];
 export interface Character {
   model: string;
+  /** Optional glTF description for a separately hosted binary buffer. */
+  gltf?: () => Promise<{ buffers: { byteLength: number }[] }>;
   scale: number;
   floor: number;
   yaw: number;

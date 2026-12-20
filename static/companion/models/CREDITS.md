@@ -1,4 +1,10 @@
-# Demo models
+# Companion models
+
+## Beach character
+
+[Stylized Beach Male Character Cartoon boy](https://www.cgtrader.com/free-3d-models/character/man/stylized-beach-male-character-cartoon-boy-rigged-and-animated) by AmeerHamza3d, supplied under the CGTrader Royalty Free License (no AI). The archive incorporates an optimized mesh, texture and adapted animations. The still image is rendered from the same character. This asset is excluded from the npm package and is subject to its own [license terms](https://www.cgtrader.com/pages/terms-and-conditions).
+
+## Demo models
 
 Both models and their embedded animations are [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). They are served locally and excluded from the npm package.
 

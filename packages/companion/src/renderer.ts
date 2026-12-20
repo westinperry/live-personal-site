@@ -44,12 +44,25 @@ export async function loadActor(actor: Character, signal: AbortSignal) {
   manager.onError = () => {
     broken = true;
   };
-  const response = await fetch(actor.model, { signal });
-  if (!response.ok) throw Error('Missing model');
-  const gltf = await new GLTFLoader(manager).parseAsync(
-    await response.arrayBuffer(),
-    new URL('.', response.url).href
-  );
+  const loader = new GLTFLoader(manager);
+  async function parse() {
+    const response = await fetch(actor.model, { signal });
+    if (!response.ok) throw Error('Missing model');
+    const path = new URL('.', response.url).href;
+    if (!actor.gltf) return loader.parseAsync(await response.arrayBuffer(), path);
+    const [description, buffer] = await Promise.all([actor.gltf(), response.blob()]);
+    signal.throwIfAborted();
+    if (description.buffers.length !== 1 || description.buffers[0].byteLength !== buffer.size)
+      throw Error('Mismatched model buffer');
+    const uri = URL.createObjectURL(buffer);
+    try {
+      const buffers = [{ byteLength: buffer.size, uri }];
+      return await loader.parseAsync(JSON.stringify({ ...description, buffers }), path);
+    } finally {
+      URL.revokeObjectURL(uri);
+    }
+  }
+  const gltf = await parse();
   const model = gltf.scene;
   try {
     if (broken || signal.aborted) throw Error('Model unavailable');
@@ -168,6 +181,7 @@ export function arrive(
   let walking = mode === 'walk';
   let settling = 0;
   let attached = false;
+  const contact = new Vector3();
   body.position.copy(waiting);
   if (walking) {
     body.position.x += 2.65;
@@ -224,12 +238,16 @@ export function arrive(
         if (step.clip === 'walk') body.position.lerpVectors(start, target, time / step.duration);
         frame?.(step, time);
         if (event?.attach && prop) {
-          sockets[event.attach].attach(prop);
+          const socket = sockets[event.attach];
+          prop.worldToLocal(socket.getWorldPosition(contact));
+          socket.attach(prop);
           attached = true;
         }
         if (attached && prop?.parent && home) {
           const parent = prop.parent.getWorldQuaternion(new Quaternion());
           prop.quaternion.copy(parent.invert().multiply(home.getWorldQuaternion(new Quaternion())));
+          // Keep the same point on the prop in the palm while the wrist turns.
+          prop.position.copy(contact).multiply(prop.scale).applyQuaternion(prop.quaternion).negate();
         }
         if (event?.restore) {
           restore();

@@ -1,6 +1,6 @@
 import { Group, Vector3 } from 'three';
 import type { Stage } from '@westinperry/companion';
-import { piece, reach } from './props';
+import { lean, piece, reach } from './props';
 
 export function samoyed(): Stage {
   const root = new Group();
@@ -56,6 +56,7 @@ export function samoyed(): Stage {
       return (step, t) => {
         if (step.clip === 'walk') return;
         const weight = Math.sin((Math.PI * t) / step.duration);
+        lean(rig, 0.53 * weight);
         head.rotation.x = -0.32 * weight;
         tail.rotation.z = 0.45 * Math.sin(t * 17) * weight;
         const contact = head.localToWorld(new Vector3(0.34, 0.185, 0.14 + 0.1 * Math.sin(13 * t)));

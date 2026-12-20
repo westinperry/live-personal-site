@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
 import { get } from 'svelte/store';
 import { acquire, createAnchors, destination, supported, Timeline } from '@westinperry/companion';
+import { beach } from '../src/lib/companion/characters/beach';
 import { rogue } from '../src/lib/companion/characters/rogue';
 import { robot } from '../src/lib/companion/characters/robot';
-import { camera, laptop } from '../src/lib/companion/stops';
+import { camera, fence, friend, laptop } from '../src/lib/companion/stops';
 import { camera as buildCamera } from '../src/lib/companion/props';
 import { arrive } from '../packages/companion/src/renderer';
 import type { PathLayout } from '../packages/companion/src/anchors';
@@ -190,6 +191,26 @@ describe('companion', () => {
     expect(events).toEqual(['grip', 'shutter', 'release', 'finish']);
     expect(session.signal.aborted).toBe(true);
     expect(cleanup).toHaveBeenCalledOnce();
+  });
+  it('maps all station activities for the beach rig', () => {
+    for (const stop of [fence, camera, laptop(), friend])
+      for (const choice of stop.actions) expect(supported(beach, choice)).toBe(true);
+  });
+  it('keeps the camera grip in the palm as the wrist turns', () => {
+    const stage = buildCamera();
+    const body = new Group();
+    const right = new Group();
+    body.add(right);
+    const rig = { body, mixer: new AnimationMixer(body), blend: vi.fn(), sockets: { right }, joints: {} };
+    const runtime = arrive(rig, beach, camera, stage, vi.fn());
+    runtime.action(picture);
+    runtime.update(0.8);
+    const grip = stage.prop!.worldToLocal(right.getWorldPosition(new Vector3()));
+    right.rotation.z = 1.2;
+    runtime.update(0.1);
+    const after = stage.prop!.localToWorld(grip);
+    expect(after.distanceTo(right.getWorldPosition(new Vector3()))).toBeLessThan(0.001);
+    runtime.destroy();
   });
   it.each([0.72, 2.85])('restores a separate runtime instance on interruption at %s', (time) => {
     const stage = buildCamera();

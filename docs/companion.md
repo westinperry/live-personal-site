@@ -1,6 +1,12 @@
 # Archive companion review
 
-The [little cowboy](companion-review/cowboy.png) uses the KayKit Rogue rig with a custom hat, brass buckle and recolored outfit. The dog is procedural. The final likeness, custom motions and final Samoyed model are outstanding. [Package example and API](../packages/companion/README.md) · [Model credits and Git blob IDs](../static/companion/models/CREDITS.md).
+The archive uses [AmeerHamza3d’s beach character](https://www.cgtrader.com/free-3d-models/character/man/stylized-beach-male-character-cartoon-boy-rigged-and-animated). [Watch the phone recording](companion-review/beach.webm) to see the entrance, camera pickup and laptop interaction. The [still pose](../static/companion/beach.png) comes from the same rig. The Samoyed is procedural. [Package API](../packages/companion/README.md) · [Model credits](../static/companion/models/CREDITS.md)
+
+## Prepare the beach character
+
+Keep the original `lowpoly.zip` and `animations.zip` in `char/` at the project root. These licensed archives and the generated model data are excluded from Git. For a fresh build on a different machine, supply both archives privately before building, or deploy the complete local build. A checkout without the archives or previously prepared files uses the [cowboy](companion-review/cowboy.png).
+
+The development server, validation and app build run the preparation step automatically when the archives are present and newer than the generated files. Run `npm run companion:prepare` to force regeneration. The script simplifies the skinned mesh to 35,992 triangles and combines its embedded texture with idle, walking, running and talking tracks. It converts the hip axis and removes forward travel so the companion controls distance. The site loads the scene description lazily and fetches a 3,028,100-byte buffer. Only the FBX motions are used, so FBXLoader warnings about discarded skin weights on the unused FBX meshes do not affect the GLB skin.
 
 ## Run locally
 
@@ -30,8 +36,8 @@ Set `PUBLIC_COMPANION=off` and restart the Node app to remove all landing areas 
 
 - In `src/lib/companion/Host.svelte`, `pageEntry="walk-in"` and `entryCorner="bottom-left"` match the package defaults. Use `pageEntry="appear"` to skip the entrance, or choose another corner. The pathname identifies each enabled page. Scrolling between stations and closing the photo viewer keep that identity.
 - Edit stop definitions and short responses in `src/lib/companion/stops.ts`. The log reads only the first already-public result supplied by the page. The longer About story stays in the About editor.
-- Adjust staging and hand targets in `props.ts` and the separate About-only `friend.ts`. The demo uses procedural matte meshes, two-joint arm positioning, and existing GLB clips. The camera uses Interact, Use_Item and Interact with socket markers. The action timeline handles grip and release even across slow frames.
-- Add a `Landing` inside a permitted route and pass a typed stop. On Home, `Host.svelte` enables `connected`. The cowboy and all three props scroll with the document. If you scroll past him, he walks in from the edge he left once scrolling settles. He heads for a fully visible station. If none fits, he waits in the nearest right-hand corner, clear of photos and captions.
+- Adjust staging and hand targets in `props.ts` and the separate About-only `friend.ts`. The beach character uses the talking clip for the greeting. The camera, typing, juggling and petting routines use the breathing pose with arm positioning and torso movement. The action timeline handles grip and release even across slow frames.
+- Add a `Landing` inside a permitted route and pass a typed stop. On Home, `Host.svelte` enables `connected`. The character and all three props scroll with the document. If you scroll past him, he walks in from the edge he left once scrolling settles. He heads for a fully visible station. If none fits, he waits in the nearest right-hand corner, clear of photos and captions.
 
 ## Replace the demo
 
@@ -43,7 +49,7 @@ Set `PUBLIC_COMPANION=off` and restart the Node app to remove all landing areas 
 
 The code license needs an owner decision before publication. Deployment and npm publication remain separate owner steps.
 
-## Cowboy walk
+## Earlier cowboy walk
 
 Watch the trip on [desktop](companion-review/cowboy-walk.webm) or [mobile](companion-review/cowboy-walk-mobile.webm). Both recordings show the cowboy moving from the fence to the camera, walking down alongside the photos to the laptop and walking back up to the camera. The mobile recording also shows both waiting corners. The outfit is built in `src/lib/companion/characters/cowboy.ts` after loading the original pinned model. The hat follows the head joint and the buckle follows the spine.
 
