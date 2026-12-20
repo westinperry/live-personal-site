@@ -38,13 +38,18 @@ test('one actor across navigation, interrupted actions and viewer suspension', a
   await choose(page, 'Use the laptop');
   await expect(scene(page)).toHaveAttribute('data-phase', 'acting');
   await page.locator('header a[href="/photos"]').click();
+  await expect(scene(page)).toHaveAttribute('data-entry', 'bottom-left');
+  await expect(scene(page)).toHaveAttribute('data-phase', 'walking');
   await idle(page, 'camera');
+  await expect(scene(page)).not.toHaveAttribute('data-entry');
   await choose(page, 'About these photos');
   await expect(scene(page)).toContainText('road');
   await page.locator('.photo-link').first().click();
   await expect(scene(page)).toBeHidden();
   await page.keyboard.press('Escape');
   await expect(page.locator('.photo-link').first()).toBeFocused();
+  await idle(page, 'camera');
+  await expect(scene(page)).not.toHaveAttribute('data-entry');
   expect(requests.some((u) => /friend\.ts|githubusercontent|RobotExpressive/.test(u))).toBe(false);
   await page.locator('header a[href="/about"]').click();
   await idle(page, 'friend');
@@ -58,6 +63,7 @@ test('one actor across navigation, interrupted actions and viewer suspension', a
   await expect(scene(page)).not.toContainText(/dog|Samoyed/);
   expect(requests.filter((u) => u.endsWith('Rogue.glb'))).toHaveLength(1);
   await page.goBack();
+  await expect(scene(page)).toHaveAttribute('data-entry', 'bottom-left');
   await idle(page, 'friend');
   await page.goForward();
   await idle(page, 'laptop');
@@ -81,6 +87,7 @@ test('private entry and reduced motion avoid the renderer, preference survives r
   await page.setViewportSize({ width: 360, height: 740 });
   await page.goto('/about');
   await expect(scene(page)).toHaveAttribute('data-phase', 'still');
+  await expect(scene(page)).not.toHaveAttribute('data-entry');
   await page.getByRole('button', { name: 'Menu' }).click();
   await expect(scene(page)).toBeHidden();
   await page.getByRole('button', { name: 'Menu' }).click();
@@ -112,6 +119,7 @@ for (const failure of ['WebGL', 'model', 'texture'])
       });
     await page.goto('/photos');
     await expect(scene(page)).toHaveAttribute('data-phase', 'still', { timeout: 10000 });
+    await expect(scene(page)).not.toHaveAttribute('data-entry');
     await expect(scene(page).getByRole('img')).toBeVisible();
     await choose(page, 'Take a picture');
     await expect(scene(page)).toContainText('Click.');

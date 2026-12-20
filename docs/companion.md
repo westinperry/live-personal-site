@@ -18,7 +18,7 @@ npm run companion:pack-test
 npm run companion:preview
 ```
 
-Install Playwright Chromium first if needed. The preview is a separate local Vite app at `http://127.0.0.1:5198`. Switch actor and stop with the selectors. Check idle and wave here and test walking between stations on the archive. Selecting RobotExpressive at the camera displays the missing clips and uses text. Check the dog on About only. Use `npm run dev` for the archive. Development, tests, checks and the Node build regenerate the package. Rerun `npm run companion:build` after editing the package during development.
+Install Playwright Chromium first if needed. The preview is a separate local Vite app at `http://127.0.0.1:5198`. Switch actor and stop with the selectors. Choose a page entrance mode and corner, then select **Replay entrance**. Check idle and wave here and test walking between stations on the archive. Selecting RobotExpressive at the camera displays the missing clips and uses text. Check the dog on About only. Use `npm run dev` for the archive. Development, tests, checks and the Node build regenerate the package. Rerun `npm run companion:build` after editing the package during development.
 
 ## Configuration and rollback
 
@@ -28,6 +28,7 @@ Set `PUBLIC_COMPANION=off` and restart the Node app to remove all landing areas 
 
 ## Edit the content
 
+- In `src/lib/companion/Host.svelte`, `pageEntry="walk-in"` and `entryCorner="bottom-left"` match the package defaults. Use `pageEntry="appear"` to skip the entrance, or choose another corner. The pathname identifies each enabled page. Scrolling between stations and closing the photo viewer keep that identity.
 - Edit stop definitions and short responses in `src/lib/companion/stops.ts`. The log reads only the first already-public result supplied by the page. The longer About story stays in the About editor.
 - Adjust staging and hand targets in `props.ts` and the separate About-only `friend.ts`. The demo uses procedural matte meshes, two-joint arm positioning, and existing GLB clips. The camera uses Interact, Use_Item and Interact with socket markers. The action timeline handles grip and release even across slow frames.
 - Add a `Landing` inside a permitted route and pass a typed stop. On Home, `Host.svelte` enables `connected`. The cowboy and all three props scroll with the document. If you scroll past him, he walks in from the edge he left once scrolling settles. He heads for a fully visible station. If none fits, he waits in the nearest right-hand corner, clear of photos and captions.

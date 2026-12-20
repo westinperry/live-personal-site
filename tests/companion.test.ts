@@ -7,6 +7,7 @@ import { camera, laptop } from '../src/lib/companion/stops';
 import { camera as buildCamera } from '../src/lib/companion/props';
 import { arrive } from '../packages/companion/src/renderer';
 import type { PathLayout } from '../packages/companion/src/anchors';
+import { walkIn } from '../packages/companion/src/entrance';
 import { createTrail } from '../packages/companion/src/trail';
 import { AnimationMixer, Group, OrthographicCamera, Scene, Vector3 } from 'three';
 
@@ -34,6 +35,42 @@ describe('companion', () => {
     expect(destination([entering, leaving], 800, false, leaving)).toBe(entering);
     expect(destination([leaving], 800, false, leaving)).toBeUndefined();
   });
+  it.each(['bottom-left', 'bottom-right', 'top-left', 'top-right'] as const)(
+    'enters from the %s viewport corner and restores the original pose',
+    (corner) => {
+      const view = new OrthographicCamera(-150, 150, 80, -80);
+      view.position.set(0, 3.15, 10);
+      view.lookAt(0, 1.19, 0);
+      view.zoom = 50;
+      view.updateMatrixWorld();
+      const entry = {
+        corner, left: 810, top: 440, width: 300, height: 160, viewportWidth: 1280, viewportHeight: 800
+      };
+      view.setViewOffset(300, 160, -810, -440, 1280, 800);
+      const body = new Group();
+      const parent = new Group();
+      parent.position.x = 0.5;
+      parent.add(body);
+      body.position.set(0.7, 0, 0.1);
+      body.rotation.y = -0.8;
+      const end = body.position.clone();
+      const blend = vi.fn();
+      const rig = { body, mixer: new AnimationMixer(body), blend, sockets: {}, joints: {} };
+      const walk = walkIn(rig, view, entry);
+      expect(blend).toHaveBeenCalledWith('walk');
+      expect(walk.update(0)).toBe(true);
+      const start = body.getWorldPosition(new Vector3()).project(view);
+      expect(corner.endsWith('left') ? start.x : -start.x).toBeLessThan(-1);
+      expect(corner.startsWith('top') ? start.y : -start.y).toBeGreaterThan(0.55);
+      expect(walk.update(0.4)).toBe(true);
+      const middle = body.getWorldPosition(new Vector3()).project(view);
+      expect(Math.abs(middle.x)).toBeLessThan(1);
+      expect(walk.update(3)).toBe(false);
+      expect(body.position).toEqual(end);
+      expect(body.rotation.y).toBe(-0.8);
+      expect(blend).toHaveBeenLastCalledWith('idle');
+    }
+  );
   it('scrolls with the document, enters from either edge and walks to a station or corner', () => {
     const scene = new Scene();
     const view = new OrthographicCamera(-180, 180, 400, -400);

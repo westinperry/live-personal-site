@@ -3,6 +3,7 @@
   import { OrthographicCamera, Group } from 'three';
   import { acquire, type Character, type Choice, type Phase } from './core.js';
   import { arrive, dispose, lighting, loadActor } from './renderer.js';
+  import { walkIn, type Entrance } from './entrance.js';
   import { createTrail } from './trail.js';
   import type { PathLayout, Stage, Stop } from './anchors.js';
   let {
@@ -10,6 +11,8 @@
     stop,
     walk,
     path,
+    entry,
+    entered,
     paused,
     status,
     fail
@@ -18,6 +21,8 @@
     stop?: Stop;
     walk: boolean;
     path?: PathLayout;
+    entry?: Entrance;
+    entered: () => void;
     paused: boolean;
     status: (value: Phase) => void;
     fail: () => void;
@@ -30,7 +35,7 @@
   const lights = lighting();
   scene.add(lights);
   $effect(() => {
-    const { width, height } = $size;
+    const { width, height } = entry ?? $size;
     // Standalone scenes leave an extra third on the right for the approach.
     view.left = -width / 2;
     view.right = width / 2;
@@ -39,10 +44,18 @@
     view.zoom = (path ? path.height / 2.95 : Math.min((width * 2 / 3) / 3.5, height / 2.95)) || 1;
     view.position.x = path ? 0 : width / (6 * view.zoom);
     view.updateMatrixWorld();
-    view.updateProjectionMatrix();
+    // Expand the drawing area during a page entrance, keeping the same
+    // projection at the station. The connected canvas already spans its column.
+    if (entry) {
+      view.setViewOffset(width, height, -entry.left, path ? 0 : -entry.top,
+        entry.viewportWidth, entry.viewportHeight);
+    } else {
+      view.clearViewOffset();
+    }
     invalidate();
   });
   let rig = $state.raw<Awaited<ReturnType<typeof loadActor>>>();
+  let entrance: ReturnType<typeof walkIn> | undefined;
   let runtime: ReturnType<typeof arrive> | undefined;
   let trail: ReturnType<typeof createTrail> | undefined;
   const route = $derived(path?.stops);
@@ -102,6 +115,8 @@
     });
     return () => {
       controller.abort();
+      entrance?.finish();
+      entrance = undefined;
       if (!runtime && !trail) loaded.forEach((stage) => dispose(stage.root));
       runtime?.destroy();
       trail?.destroy();
@@ -118,14 +133,29 @@
     }
   });
   export function play(choice: Choice) {
-    if (!(trail ?? runtime)?.action(choice)) return false;
+    if (entry || !(trail ?? runtime)?.action(choice)) return false;
     moving = true;
     return true;
   }
   useTask(
     (delta) => {
-      if (trail && path) moving = trail.update(Math.min(delta, 0.1), path);
-      else if (runtime) moving = runtime.update(Math.min(delta, 0.1));
+      const dt = Math.min(delta, 0.1);
+      if (entry && rig && (runtime || (trail && path))) {
+        if (!entrance) {
+          if (trail && path) trail.update(0, path);
+          entrance = walkIn(rig, view, entry);
+        }
+        if (!entrance.update(dt)) {
+          entrance = undefined;
+          entered();
+        }
+        return;
+      }
+      // A scroll or resize can interrupt the walk before the next frame.
+      entrance?.finish();
+      entrance = undefined;
+      if (trail && path) moving = trail.update(dt, path);
+      else if (runtime) moving = runtime.update(dt);
     },
     { running: () => moving && !paused }
   );

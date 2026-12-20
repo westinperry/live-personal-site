@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Companion, createAnchors, supported } from '@westinperry/companion';
+  import { Companion, createAnchors, supported, type EntryCorner, type PageEntry } from '@westinperry/companion';
   import { rogue } from '../src/lib/companion/characters/rogue';
   import { robot } from '../src/lib/companion/characters/robot';
   import { camera, fence, laptop } from '../src/lib/companion/stops';
@@ -7,6 +7,9 @@
   const stops = [fence, camera, laptop()];
   let actor = $state.raw(rogue);
   let stop = $state.raw(fence);
+  let pageEntry = $state<PageEntry>('walk-in');
+  let entryCorner = $state<EntryCorner>('bottom-left');
+  let pageKey = $state(0);
 </script>
 
 <h1>Rig preview</h1>
@@ -20,6 +23,26 @@
     {#each stops as s}<option value={s}>{s.id}</option>{/each}
   </select>
 </label>
+<fieldset>
+  <legend>Page entrance</legend>
+  <label>
+    Mode
+    <select bind:value={pageEntry}>
+      <option value="walk-in">Walk in</option>
+      <option value="appear">Appear</option>
+    </select>
+  </label>
+  <label>
+    Corner
+    <select bind:value={entryCorner} disabled={pageEntry === 'appear'}>
+      <option value="bottom-left">Bottom left</option>
+      <option value="bottom-right">Bottom right</option>
+      <option value="top-left">Top left</option>
+      <option value="top-right">Top right</option>
+    </select>
+  </label>
+  <button onclick={() => pageKey++}>Replay entrance</button>
+</fieldset>
 <p>{actor.model} · scale {actor.scale} · +Y up · +Z forward</p>
 {#each stop.actions as choice}
   {#if !supported(actor, choice)}<p>
@@ -30,7 +53,7 @@
     </p>{/if}
 {/each}
 <div class="spot" use:anchors.register={stop}></div>
-{#key actor}<Companion {actor} {anchors} />{/key}
+{#key actor}<Companion {actor} {anchors} {pageKey} {pageEntry} {entryCorner} />{/key}
 
 <style>
   :global(body) {
@@ -38,6 +61,14 @@
     color: #352819;
     font: 16px system-ui;
     margin: 5vw;
+  }
+  fieldset {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1rem;
+    width: fit-content;
+    margin: 1rem 0;
+    border: 1px solid #c8b596;
   }
   .spot {
     width: min(90vw, 720px);

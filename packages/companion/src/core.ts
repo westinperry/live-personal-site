@@ -32,6 +32,8 @@ export interface Choice {
   steps?: Step[];
   fallback?: string;
 }
+export type PageEntry = 'appear' | 'walk-in';
+export type EntryCorner = 'bottom-left' | 'bottom-right' | 'top-left' | 'top-right';
 export type Phase = 'arriving' | 'walking' | 'waiting' | 'idle' | 'acting' | 'talking' | 'suspended';
 
 export function supported(actor: Character, choice: Choice) {

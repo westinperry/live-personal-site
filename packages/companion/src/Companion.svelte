@@ -1,7 +1,8 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
   import type { Anchors, PathLayout, Stop } from './anchors.js';
-  import { destination, supported, type Character, type Phase } from './core.js';
+  import { destination, supported, type Character, type EntryCorner, type PageEntry, type Phase } from './core.js';
+  import type { Entrance } from './entrance.js';
   import type SceneComponent from './Scene.svelte';
 
   let {
@@ -10,6 +11,9 @@
     suspended = false,
     graphics = true,
     connected = false,
+    pageKey,
+    pageEntry = 'walk-in',
+    entryCorner = 'bottom-left',
     preference = 'companion-hidden'
   }: {
     anchors: Anchors;
@@ -17,6 +21,9 @@
     suspended?: boolean;
     graphics?: boolean;
     connected?: boolean;
+    pageKey?: string | number;
+    pageEntry?: PageEntry;
+    entryCorner?: EntryCorner;
     preference?: string;
   } = $props();
   let Scene = $state.raw<typeof SceneComponent>();
@@ -29,6 +36,8 @@
   let active = $state.raw<Stop>();
   let path = $state.raw<PathLayout>();
   const linked = $derived(!!path);
+  let lastPage: string | number | undefined;
+  let entry = $state.raw<Entrance>();
   let lastStation: symbol | undefined;
   let walk = $state(false);
   let phase = $state<Phase>('suspended');
@@ -40,6 +49,12 @@
   let current = $derived(suspended || hidden ? undefined : active);
   let still = $derived(!graphics || reduced || failed);
   const connectedLayout = $derived(connected && !hidden && !still);
+  const displayPhase = $derived.by(() => {
+    if (still) return 'still';
+    if (entry) return 'walking';
+    if (linked && !ready) return 'arriving';
+    return dialogue && phase === 'idle' ? 'talking' : phase;
+  });
   let measure = () => {};
 
   onMount(() => {
@@ -66,6 +81,14 @@
 
   $effect(() => {
     const entries = $anchors;
+    const page = pageKey ?? location.pathname;
+    if (lastPage !== page) {
+      lastStation = undefined;
+      active = undefined;
+      path = undefined;
+      walk = false;
+    }
+    entry = undefined;
     const connect = connectedLayout && entries.length > 1;
     const stops = entries.map((entry) => entry.stop);
     if (!connect) path = undefined;
@@ -78,6 +101,21 @@
     let timer = 0;
     let pending: Stop | undefined;
     let lastScroll = scrollY;
+    function enter(column: Pick<DOMRectReadOnly, 'left' | 'top' | 'width' | 'height'>) {
+      if (lastPage === page) return;
+      lastPage = page;
+      if (pageEntry !== 'walk-in' || still || hidden || !active) return;
+      entry = {
+        corner: entryCorner,
+        left: column.left,
+        top: column.top,
+        // Standalone art occupies 55% of the landing with a 150% canvas.
+        width: connect ? column.width : column.width * 0.55 * 1.5,
+        height: connect ? innerHeight : column.height,
+        viewportWidth: innerWidth,
+        viewportHeight: innerHeight
+      };
+    }
     function read(settled = false) {
       frame = 0;
       const spots = entries
@@ -86,6 +124,12 @@
           return { key, stop, top, bottom, left, width, height };
         })
         .filter((s) => s.width && s.height);
+      if (
+        entry && (lastScroll !== scrollY || entry.viewportWidth !== innerWidth ||
+          entry.viewportHeight !== innerHeight)
+      ) {
+        entry = undefined;
+      }
       const previous = spots.find((s) => s.stop === active);
       const end = scrollY + innerHeight >= document.documentElement.scrollHeight - 2;
       if (connect && spots.length === stops.length) {
@@ -120,10 +164,12 @@
         walk = false;
         active = station?.stop;
         if (station) lastStation = station.key;
+        enter(column);
         position = style(column) +
           `;--track-top:${-column.top}px;--track-height:${innerHeight}px`;
         return;
       }
+      lastScroll = scrollY;
       path = undefined;
       const next = destination(spots, innerHeight, end, previous);
       if (next && next === previous) {
@@ -141,6 +187,7 @@
         lastStation = next.key;
         position = style(next);
         active = next.stop;
+        enter(next);
       }
     }
     function style(s: { top: number; left: number; width: number; height: number }) {
@@ -189,7 +236,10 @@
   $effect(() => {
     const stop = current;
     const disabled = still;
-    if (disabled) walk = false;
+    if (disabled || hidden) {
+      entry = undefined;
+      walk = false;
+    }
     if (!linked) {
       ready = false;
       phase = stop ? (disabled ? 'idle' : 'arriving') : 'suspended';
@@ -217,7 +267,7 @@
   }
   export function perform(id: string) {
     const choice = current?.actions.find((c) => c.id === id);
-    if (!choice || phase !== 'idle' || paused) return;
+    if (entry || !choice || phase !== 'idle' || paused) return;
     const available = supported(actor, choice);
     if (!still && ready && available && choice.steps && !scene?.play(choice)) return;
     dialogue = available ? choice.text : (choice.fallback ?? choice.text);
@@ -241,19 +291,30 @@
   style={position}
   hidden={(!active && !linked) || suspended}
   data-stop={current?.id}
-  data-phase={still ? 'still' : linked && !ready ? 'arriving' : dialogue && phase === 'idle' ? 'talking' : phase}
+  data-entry={entry?.corner}
+  data-phase={displayPhase}
 >
   {#if !hidden}
     <div class="art">
       {#if Scene && !still}
         <svelte:boundary onerror={() => (failed = true)}>
-          <div aria-hidden="true" style:visibility={ready ? 'visible' : 'hidden'}>
+          <div
+            aria-hidden="true"
+            style:visibility={ready ? 'visible' : 'hidden'}
+            style:position={entry ? 'absolute' : undefined}
+            style:left={entry ? -entry.left + 'px' : undefined}
+            style:top={entry ? -entry.top + 'px' : undefined}
+            style:width={entry ? entry.viewportWidth + 'px' : undefined}
+            style:height={entry ? entry.viewportHeight + 'px' : undefined}
+          >
             <Scene
               bind:this={scene}
               {actor}
               stop={current}
               {walk}
               {path}
+              {entry}
+              entered={() => (entry = undefined)}
               {paused}
               status={(value) => {
                 if (value === 'walking' || value === 'arriving' || value === 'waiting') {
@@ -268,7 +329,7 @@
           </div>
         </svelte:boundary>
       {/if}
-      {#if current && (still || (!ready && !walk))}
+      {#if current && (still || (!ready && !walk && !entry))}
         <img src={actor.art} alt={actor.alt} />
       {/if}
       {#if current?.direct}
@@ -368,7 +429,7 @@
   }
   .linked:not([data-stop]) :is(.panel, .prop, .trigger, .preference),
   .linked:is([data-phase='walking'], [data-phase='arriving'], [data-phase='waiting']) :is(.panel, .prop, .trigger),
-  .companion[data-phase='walking'] .trigger {
+  .companion[data-phase='walking'] :is(.trigger, .prop) {
     visibility: hidden;
   }
   img {

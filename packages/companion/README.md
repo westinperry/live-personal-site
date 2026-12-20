@@ -14,9 +14,25 @@ npm ls three
 
 Copy [example/App.svelte](example/App.svelte) into your app. Save [RobotExpressive.glb](https://raw.githubusercontent.com/mrdoob/three.js/b924f0cad4058dc4dde71445c796980c3cd5b5ed/examples/models/gltf/RobotExpressive/RobotExpressive.glb) in the project's public directory. This optional [CC0 model](https://github.com/mrdoob/three.js/tree/b924f0cad4058dc4dde71445c796980c3cd5b5ed/examples/models/gltf/RobotExpressive) is by Tomás Laulhé (Quaternius) with modifications by Don McCurdy. No models or motion files ship in the package.
 
+## Page entrances
+
+The default `pageEntry="walk-in"` brings the actor in from the bottom-left viewport corner on the first enabled page and on each page change. Set `pageEntry="appear"` for immediate placement. `entryCorner` accepts `bottom-left`, `bottom-right`, `top-left` and `top-right`.
+
+```svelte
+<Companion
+  {anchors}
+  {actor}
+  pageKey={page.url.pathname}
+  pageEntry="walk-in"
+  entryCorner="bottom-left"
+/>
+```
+
+The SvelteKit example uses a reactive pathname. In another router, pass a string or number that changes with the page. If omitted, the host reads the browser pathname as landings register. Keep the key stable during in-page scrolling and temporary suspension. A scroll or resize interrupts the entrance. Reduced motion and still graphics skip it.
+
 ## Add a stop
 
-Create one `createAnchors()` per host. In a shared parent, pass it to `<Companion {anchors} {actor}/>` and bind each empty landing element with `use:anchors.register={stop}`. Reserve about 360 × 158 CSS pixels, away from links and inputs. Put the host outside transformed ancestors. The actor starts at rest and keeps the current landing until it leaves the viewport. By default, a different visible landing triggers a single walk after a 120 ms settling period.
+Create one `createAnchors()` per host. In a shared parent, pass it to `<Companion {anchors} {actor}/>` and bind each empty landing element with `use:anchors.register={stop}`. Reserve about 360 × 158 CSS pixels, away from links and inputs. Put the host outside transformed ancestors. After entry, the actor keeps the current landing until it leaves the viewport. By default, a different visible landing triggers a single walk after a 120 ms settling period.
 
 Use `<Companion {anchors} {actor} connected />` for a continuous vertical walk between nearby sections. Register equal-sized landings in document order with a common right edge. Leave a clear column along that edge between landings, roughly 70% of a landing’s height in width. This mode loads all registered props together, keeps them anchored to their landings and moves a single character between them. The walker moves with the document. After scrolling settles for 120 ms, an offscreen walker enters from the edge he crossed. New destinations must fit completely in the viewport. With no available landing, the walker rests in the nearest right-hand corner until a destination is available. Reduced motion and the still fallback use the individual landings.
 
