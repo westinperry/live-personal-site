@@ -2,7 +2,7 @@ import {test,expect} from '@playwright/test';
 
 test('every public page begins with one viewport-height opening screen',async({page})=>{
   const pages=[['/','home-content'],['/photos','photo-gallery'],['/log','log-content'],['/about','about-content']];
-  for(const viewport of [{width:1280,height:800},{width:500,height:800}]){
+  for(const viewport of [{width:1280,height:800},{width:500,height:800},{width:360,height:740}]){
     await page.setViewportSize(viewport);
     for(const [route,target] of pages){
       await page.goto(route);
@@ -75,17 +75,18 @@ test('public archive and inline photo gallery render accessibly',async({page})=>
   expect(parseFloat(await viewer.evaluate((node)=>getComputedStyle(node).paddingTop))).toBeLessThanOrEqual(32);
   const imageFits=await viewer.locator('figure').evaluate((figure)=>{const image=figure.querySelector('img')!.getBoundingClientRect();const box=figure.getBoundingClientRect();return image.left>=box.left-1&&image.right<=box.right+1&&image.top>=box.top-1&&image.bottom<=box.bottom+1;});
   expect(imageFits).toBe(true);
-  const viewerBox=await viewer.boundingBox();
-  const navBox=await viewer.locator('.inline-photo-nav').boundingBox();
-  const navBottomOffset=(viewerBox?.y??0)+(viewerBox?.height??0)-((navBox?.y??0)+(navBox?.height??0));
+  // Read both edges in one frame so smooth scrolling cannot separate the samples.
+  const navOffset=()=>viewer.evaluate(node=>{
+    const nav=node.querySelector('.inline-photo-nav')!;
+    return node.getBoundingClientRect().bottom-nav.getBoundingClientRect().bottom;
+  });
+  const navBottomOffset=await navOffset();
   const first=await viewer.locator('img').getAttribute('src');
   await page.keyboard.press('ArrowRight');
   await expect.poll(()=>viewer.locator('img').getAttribute('src')).not.toBe(first);
   expect(parseFloat(await viewer.locator('.inline-photo-image-frame').evaluate((node)=>getComputedStyle(node).animationDuration))).toBeGreaterThanOrEqual(.4);
   const lastPhotoId=await viewer.getAttribute('data-photo-id');
-  const nextViewerBox=await viewer.boundingBox();
-  const nextNavBox=await viewer.locator('.inline-photo-nav').boundingBox();
-  expect(Math.abs(((nextViewerBox?.y??0)+(nextViewerBox?.height??0)-((nextNavBox?.y??0)+(nextNavBox?.height??0)))-navBottomOffset)).toBeLessThan(2);
+  expect(Math.abs((await navOffset())-navBottomOffset)).toBeLessThan(2);
   await page.keyboard.press('Escape');
   await expect(viewer).not.toBeVisible();
   const lastThumbnail=page.locator(`[data-photo-id="${lastPhotoId}"] .photo-link`);

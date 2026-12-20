@@ -1,0 +1,241 @@
+import {
+  AnimationMixer,
+  CircleGeometry,
+  Group,
+  HemisphereLight,
+  DirectionalLight,
+  LoadingManager,
+  Mesh,
+  MeshBasicMaterial,
+  Object3D,
+  Quaternion,
+  Texture,
+  Vector3,
+  type AnimationAction,
+  type Material
+} from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { Timeline, type Character, type Choice, type Phase } from './core.js';
+import type { Stage, Stop } from './anchors.js';
+
+export function dispose(root: Object3D) {
+  root.removeFromParent();
+  const materials = new Set<Material>();
+  root.traverse((node) => {
+    if (!(node instanceof Mesh)) return;
+    node.geometry.dispose();
+    if ('skeleton' in node) (node as import('three').SkinnedMesh).skeleton.dispose();
+    for (const m of [node.material].flat()) materials.add(m);
+  });
+  for (const material of materials) {
+    for (const value of Object.values(material)) {
+      if (value instanceof Texture) {
+        value.dispose();
+        value.image?.close?.();
+      }
+    }
+    material.dispose();
+  }
+}
+
+export async function loadActor(actor: Character, signal: AbortSignal) {
+  const manager = new LoadingManager();
+  let broken = false;
+  manager.onError = () => {
+    broken = true;
+  };
+  const response = await fetch(actor.model, { signal });
+  if (!response.ok) throw Error('Missing model');
+  const gltf = await new GLTFLoader(manager).parseAsync(
+    await response.arrayBuffer(),
+    new URL('.', response.url).href
+  );
+  const model = gltf.scene;
+  try {
+    if (broken || signal.aborted) throw Error('Model unavailable');
+    const clips = new Map(gltf.animations.map((clip) => [clip.name, clip]));
+    const nodes = new Map<string, Object3D>();
+    model.traverse((node) => {
+      const name = node.userData.name ?? node.name;
+      if (!nodes.has(name) || 'isBone' in node) nodes.set(name, node);
+      if (actor.hidden?.includes(name)) node.visible = false;
+    });
+    function find(name: string) {
+      const obj = nodes.get(name);
+      if (!obj) throw Error('Missing joint ' + name);
+      return obj;
+    }
+    const joints: Record<string, Object3D> = {};
+    for (const [key, name] of Object.entries(actor.joints)) joints[key] = find(name);
+    const sockets: Record<string, Object3D> = {};
+    for (const [key, value] of Object.entries(actor.sockets)) {
+      const socket = (sockets[key] = new Group());
+      socket.position.set(...value.offset);
+      find(value.node).add(socket);
+    }
+    for (const name of Object.values(actor.clips))
+      if (!clips.has(name)) throw Error('Missing clip ' + name);
+    model.scale.setScalar(actor.scale);
+    model.position.y = actor.floor;
+    model.rotation.y = actor.yaw;
+    const body = new Group();
+    body.add(model);
+    const mixer = new AnimationMixer(model);
+    let playing: AnimationAction | undefined;
+    function blend(name: string) {
+      const next = mixer.clipAction(clips.get(actor.clips[name])!);
+      if (next === playing) return;
+      next.reset().play();
+      if (playing) next.crossFadeFrom(playing, 0.13, false);
+      playing = next;
+    }
+    return { body, mixer, blend, joints, sockets };
+  } catch (error) {
+    dispose(model);
+    throw error;
+  }
+}
+
+export function lighting() {
+  const lights = new Group();
+  const sun = new DirectionalLight(0xffebd2, 2);
+  sun.position.set(3, 6, 4);
+  lights.add(new HemisphereLight(0xfff9ed, 0xc5b39e, 1.85), sun);
+  return lights;
+}
+
+function shadow() {
+  const root = new Group();
+  for (let i = 0; i < 8; i++) {
+    const disc = new Mesh(
+      new CircleGeometry(0.41 + i * 0.049, 32),
+      new MeshBasicMaterial({
+        color: 0x493529,
+        transparent: true,
+        opacity: 0.031,
+        depthWrite: false
+      })
+    );
+    disc.rotation.x = -Math.PI / 2;
+    disc.scale.y = 0.7;
+    root.add(disc);
+  }
+  return root;
+}
+
+export function arrive(
+  rig: Awaited<ReturnType<typeof loadActor>>,
+  actor: Character,
+  stop: Stop,
+  stage: Stage,
+  status: (phase: Phase) => void
+) {
+  const { body, blend, mixer, sockets, joints } = rig;
+  const { root, prop } = stage;
+  const timeline = new Timeline();
+  const shade = shadow();
+  body.add(shade);
+  const ground = shadow();
+  ground.position.y = -root.position.y;
+  root.add(ground);
+  const target = new Vector3(...(actor.approaches?.[stop.id] ?? stop.approach ?? [0.92, 0, 0])).add(
+    root.position
+  );
+  const waiting = target.clone();
+  waiting.x += 0.23;
+  const yaw = stop.yaw ?? -0.4;
+  const home = prop?.parent;
+  const rest = prop?.clone(false);
+  const restore = () => {
+    if (!prop || !home || !rest) return;
+    home.add(prop);
+    prop.position.copy(rest.position);
+    prop.quaternion.copy(rest.quaternion);
+    prop.scale.copy(rest.scale);
+  };
+  let frame: ReturnType<NonNullable<Stage['routine']>>;
+  let moving = true;
+  const start = waiting.clone();
+  let walking = true;
+  let settling = 0;
+  let attached = false;
+  body.position.copy(waiting);
+  body.position.x += 0.89;
+  body.rotation.y = -Math.PI / 2;
+  blend('walk');
+  mixer.update(0);
+  status('walking');
+
+  function finish() {
+    attached = false;
+    restore();
+    frame = undefined;
+    blend('idle');
+    settling = 0.18;
+    status('idle');
+  }
+  function action(choice: Choice) {
+    if (walking || timeline.busy) return false;
+    const session = timeline.start(actor, choice, false);
+    if (!session) return false;
+    start.copy(body.position);
+    status('acting');
+    moving = true;
+    settling = 0;
+    session.cleanup(finish);
+    frame = stage.routine?.(choice.id, {
+      actor: body,
+      markers: actor.markers ?? {},
+      joints,
+      sockets,
+      ...session
+    });
+    return true;
+  }
+  function update(dt: number) {
+    if (walking) {
+      body.position.x = Math.max(waiting.x, body.position.x - dt * actor.speed);
+      body.rotation.y = yaw + (-Math.PI / 2 - yaw) * Math.min(1, (body.position.x - waiting.x) / 0.24);
+      mixer.update(dt);
+      if (body.position.x === waiting.x) {
+        walking = false;
+        finish();
+      }
+    } else if (timeline.busy) {
+      timeline.tick(dt, actor.markers, (step, time, elapsed, first, event) => {
+        if (first) blend(step.clip);
+        mixer.update(elapsed);
+        if (step.clip === 'walk') body.position.lerpVectors(start, target, time / step.duration);
+        frame?.(step, time);
+        if (event?.attach && prop) {
+          sockets[event.attach].attach(prop);
+          attached = true;
+        }
+        if (attached && prop?.parent && home) {
+          const parent = prop.parent.getWorldQuaternion(new Quaternion());
+          prop.quaternion.copy(parent.invert().multiply(home.getWorldQuaternion(new Quaternion())));
+        }
+        if (event?.restore) {
+          restore();
+          attached = false;
+        }
+      });
+    } else {
+      mixer.update(dt);
+      settling -= dt;
+      moving = settling > 0;
+    }
+    return moving;
+  }
+  return {
+    action,
+    update,
+    destroy() {
+      timeline.cancel();
+      restore();
+      dispose(shade);
+      dispose(root);
+      body.removeFromParent();
+    }
+  };
+}

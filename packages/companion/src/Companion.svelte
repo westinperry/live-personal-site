@@ -1,0 +1,351 @@
+<script lang="ts">
+  import { onMount, tick } from 'svelte';
+  import type { Anchors, Stop } from './anchors.js';
+  import { destination, supported, type Character, type Phase } from './core.js';
+  import type SceneComponent from './Scene.svelte';
+
+  let {
+    anchors,
+    actor,
+    suspended = false,
+    graphics = true,
+    preference = 'companion-hidden'
+  }: {
+    anchors: Anchors;
+    actor: Character;
+    suspended?: boolean;
+    graphics?: boolean;
+    preference?: string;
+  } = $props();
+  let Scene = $state.raw<typeof SceneComponent>();
+  let scene = $state<ReturnType<typeof SceneComponent>>();
+  let reduced = $state(false);
+  let hidden = $state(false);
+  let paused = $state(false);
+  let failed = $state(false);
+  let ready = $state(false);
+  let active = $state.raw<Stop>();
+  let phase = $state<Phase>('suspended');
+  let menu = $state(false);
+  let dialogue = $state('');
+  let trigger = $state<HTMLButtonElement>();
+  let panel = $state<HTMLElement>();
+  let position = $state('');
+  let current = $derived(suspended || hidden ? undefined : active);
+  let still = $derived(!graphics || reduced || failed);
+  let measure = () => {};
+
+  onMount(() => {
+    const motion = matchMedia('(prefers-reduced-motion: reduce)');
+    const change = () => {
+      reduced = motion.matches;
+    };
+    const visibility = () => {
+      paused = document.hidden;
+      measure();
+    };
+    change();
+    visibility();
+    try {
+      hidden = localStorage.getItem(preference) === '1';
+    } catch {}
+    motion.addEventListener('change', change);
+    document.addEventListener('visibilitychange', visibility);
+    return () => {
+      motion.removeEventListener('change', change);
+      document.removeEventListener('visibilitychange', visibility);
+    };
+  });
+
+  $effect(() => {
+    const entries = $anchors;
+    if (suspended || !entries.length) {
+      active = undefined;
+      return;
+    }
+    let frame = 0;
+    let timer = 0;
+    let pending: Stop | undefined;
+    function read() {
+      frame = 0;
+      const spots = entries
+        .map(({ node, stop }) => {
+          const { top, bottom, left, width, height } = node.getBoundingClientRect();
+          return { stop, top, bottom, left, width, height };
+        })
+        .filter((s) => s.width && s.height);
+      const next = destination(
+        spots,
+        innerHeight,
+        scrollY + innerHeight >= document.documentElement.scrollHeight - 2
+      );
+      const previous = spots.find((s) => s.stop === active);
+      if (previous) position = style(previous);
+      if (!previous || previous.bottom <= 0 || previous.top >= innerHeight) active = undefined;
+      if (next?.stop !== pending) {
+        clearTimeout(timer);
+        pending = next?.stop;
+        if (pending)
+          timer = window.setTimeout(() => {
+            active = pending;
+            read();
+          }, 120);
+      }
+    }
+    function style(s: { top: number; left: number; width: number; height: number }) {
+      return (
+        'transform:translate3d(' +
+        s.left +
+        'px,' +
+        s.top +
+        'px,0);width:' +
+        s.width +
+        'px;height:' +
+        s.height +
+        'px'
+      );
+    }
+    function schedule() {
+      if (!frame) frame = requestAnimationFrame(read);
+    }
+    measure = schedule;
+    const resize = new ResizeObserver(schedule);
+    const observer = new IntersectionObserver(schedule);
+    resize.observe(document.body);
+    for (const { node } of entries) {
+      resize.observe(node);
+      observer.observe(node);
+    }
+    const events = ['scroll', 'resize', 'pageshow', 'load'];
+    for (const name of events)
+      window.addEventListener(name, schedule, { passive: true, capture: true });
+    document.fonts?.addEventListener('loadingdone', schedule);
+    schedule();
+    return () => {
+      clearTimeout(timer);
+      cancelAnimationFrame(frame);
+      resize.disconnect();
+      observer.disconnect();
+      for (const name of events) window.removeEventListener(name, schedule, true);
+      document.fonts?.removeEventListener('loadingdone', schedule);
+    };
+  });
+
+  $effect(() => {
+    if (current && !still && !Scene)
+      import('./Scene.svelte').then((m) => (Scene = m.default)).catch(() => (failed = true));
+  });
+  $effect(() => {
+    const stop = current;
+    const disabled = still;
+    ready = false;
+    phase = stop ? (disabled ? 'idle' : 'arriving') : 'suspended';
+    menu = false;
+    dialogue = '';
+  });
+  function toggle() {
+    hidden = !hidden;
+    try {
+      localStorage.setItem(preference, hidden ? '1' : '0');
+    } catch {}
+    measure();
+  }
+  function close() {
+    menu = false;
+    dialogue = '';
+    trigger?.focus({ preventScroll: true });
+  }
+  async function open() {
+    menu = true;
+    await tick();
+    panel?.querySelector('button')?.focus({ preventScroll: true });
+  }
+  export function perform(id: string) {
+    const choice = current?.actions.find((c) => c.id === id);
+    if (!choice || phase === 'acting' || phase === 'walking' || paused) return;
+    const available = supported(actor, choice);
+    if (!still && ready && available && choice.steps && !scene?.play(choice)) return;
+    dialogue = available ? choice.text : (choice.fallback ?? choice.text);
+    menu = false;
+    trigger?.focus({ preventScroll: true });
+  }
+</script>
+
+<svelte:window
+  onkeydown={(e) => {
+    if (!suspended && e.key === 'Escape' && (menu || dialogue)) {
+      e.preventDefault();
+      close();
+    }
+  }}
+/>
+<div
+  class="companion"
+  style={position}
+  hidden={!active || suspended}
+  data-stop={current?.id}
+  data-phase={still ? 'still' : dialogue && phase === 'idle' ? 'talking' : phase}
+>
+  {#if !hidden}
+    <div class="art">
+      {#if Scene && !still}
+        <svelte:boundary onerror={() => (failed = true)}>
+          <div aria-hidden="true" style:visibility={ready ? 'visible' : 'hidden'}>
+            <Scene
+              bind:this={scene}
+              {actor}
+              stop={current}
+              {paused}
+              status={(value) => {
+                phase = value;
+                ready = value !== 'suspended';
+              }}
+              fail={() => (failed = true)}
+            />
+          </div>
+        </svelte:boundary>
+      {/if}
+      {#if !ready || still}
+        <img src={actor.art} alt={actor.alt} />
+      {/if}
+      {#if current?.direct}
+        <button
+          type="button"
+          class="prop"
+          aria-label={'Activate ' + current.actions.find((a) => a.id === current?.direct)?.label}
+          onclick={() => perform(current!.direct!)}
+        ></button>
+      {/if}
+    </div>
+    <button
+      class="trigger"
+      type="button"
+      bind:this={trigger}
+      aria-expanded={menu}
+      aria-label={menu || dialogue ? 'Close companion' : 'Companion choices'}
+      onclick={() => (menu || dialogue ? close() : open())}
+    >
+      {menu || dialogue ? '×' : '•••'}
+    </button>
+    <div class="panel" bind:this={panel}>
+      {#if menu && current}
+        {#each current.actions as action}
+          <button
+            type="button"
+            disabled={phase === 'acting' || phase === 'walking'}
+            onclick={() => perform(action.id)}
+          >
+            {action.label}
+          </button>
+        {/each}
+        {#if current.link}<a href={current.link.href} target="_blank" rel="noreferrer">
+            {current.link.label}
+          </a>{/if}
+      {/if}
+      <span aria-live="polite">{dialogue}</span>
+    </div>
+  {/if}
+  <button type="button" class="preference" onclick={toggle}>
+    {hidden ? 'Show' : 'Hide'} companion
+  </button>
+</div>
+
+<style>
+  .companion {
+    position: fixed;
+    inset: 0 auto auto 0;
+    z-index: 8;
+    pointer-events: none;
+    font: 13px/1.3 var(--sans, system-ui);
+    color: var(--ink, #29251d);
+  }
+  .art {
+    position: absolute;
+    inset: 0 45% 0 0;
+  }
+  .art > div,
+  img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+  img {
+    position: absolute;
+    inset: 0;
+  }
+  button,
+  a {
+    pointer-events: auto;
+    cursor: pointer;
+    background: transparent;
+    border: 0;
+    padding: 0;
+    font: inherit;
+    color: inherit;
+  }
+  button:hover,
+  a:hover {
+    color: var(--accent, #935330);
+    text-decoration: underline;
+  }
+  button:focus-visible,
+  a:focus-visible {
+    outline: 2px solid var(--accent, #935330);
+    outline-offset: 1px;
+  }
+  button:disabled {
+    cursor: default;
+  }
+  .prop {
+    position: absolute;
+    left: 5%;
+    width: 41%;
+    top: 38%;
+    height: 56%;
+  }
+  .trigger {
+    position: absolute;
+    left: 48%;
+    top: 8%;
+    border: 1px solid var(--rule, #ccc);
+    background: var(--paper, #fff);
+    border-radius: 50% 50% 50% 4px;
+    width: 37px;
+    height: 33px;
+    font-size: 17px;
+  }
+  .preference {
+    position: absolute;
+    bottom: 2px;
+    right: 0;
+    font-size: 12px;
+    padding: 6px 1px;
+    color: var(--olive, #484438);
+  }
+  .panel {
+    position: absolute;
+    left: 60%;
+    right: 0;
+    top: 4px;
+    bottom: 30px;
+    display: flex;
+    flex-direction: column;
+    justify-content: safe center;
+    align-items: flex-start;
+    overflow: auto;
+    overflow-wrap: anywhere;
+    pointer-events: auto;
+    padding: 3px;
+  }
+  .panel:has(span:only-child:empty) {
+    pointer-events: none;
+  }
+  .panel button,
+  .panel a {
+    text-align: left;
+    padding: 5px 1px;
+  }
+  .panel a {
+    font-size: 12px;
+  }
+</style>

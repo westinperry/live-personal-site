@@ -1,0 +1,12 @@
+{
+  "name": "@westinperry/companion",
+  "version": "0.1.0",
+  "type": "module",
+  "license": "UNLICENSED",
+  "files": ["dist","example"],
+  "svelte": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": { ".": { "types": "./dist/index.d.ts", "svelte": "./dist/index.js", "default": "./dist/index.js" } },
+  "scripts": { "build": "svelte-package -i src", "prepack": "npm run build" },
+  "peerDependencies": { "@threlte/core": "^8.7.0", "three": "^0.187.0", "svelte": "^5.56.0", "@types/three": "^0.187.0" }
+}

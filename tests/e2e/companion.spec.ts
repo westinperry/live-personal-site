@@ -1,0 +1,137 @@
+import { expect, test, type Page } from '@playwright/test';
+
+const scene = (page: Page) => page.locator('.companion');
+async function idle(page: Page, stop: string) {
+  await expect(scene(page)).toHaveAttribute('data-stop', stop);
+  await expect(scene(page)).toHaveAttribute('data-phase', 'idle', { timeout: 10000 });
+  await expect(page.locator('canvas')).toHaveCount(1);
+}
+async function choose(page: Page, name: string) {
+  await page.getByRole('button', { name: 'Companion choices' }).click();
+  await page.locator('.panel').getByRole('button', { name }).click();
+}
+
+test('one actor across navigation, interrupted actions and viewer suspension', async ({ page }) => {
+  test.setTimeout(60000);
+  const requests: string[] = [];
+  page.on('request', (r) => requests.push(r.url()));
+  await page.goto('/');
+  await idle(page, 'fence');
+  await page.locator('canvas').evaluate((n) => (n.dataset.first = 'yes'));
+  await choose(page, 'Say hi');
+  await expect(scene(page)).toContainText('Westin');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('button', { name: 'Companion choices' })).toBeFocused();
+  await idle(page, 'fence');
+  await choose(page, 'Juggle');
+  await expect(scene(page)).toHaveAttribute('data-phase', 'acting');
+  await page.locator('#home-content').evaluate((n) => n.scrollIntoView());
+  await idle(page, 'camera');
+  await page.locator('.prop').click();
+  await expect(scene(page)).toContainText('Click.');
+  await page.waitForTimeout(950);
+  await page.locator('[data-landing=laptop]').evaluate((n) => n.scrollIntoView({ block: 'center' }));
+  await idle(page, 'laptop');
+  await choose(page, 'Latest update');
+  await expect(scene(page)).toContainText('Added three photos');
+  await page.keyboard.press('Escape');
+  await choose(page, 'Use the laptop');
+  await expect(scene(page)).toHaveAttribute('data-phase', 'acting');
+  await page.locator('header a[href="/photos"]').click();
+  await idle(page, 'camera');
+  await choose(page, 'About these photos');
+  await expect(scene(page)).toContainText('road');
+  await page.locator('.photo-link').first().click();
+  await expect(scene(page)).toBeHidden();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.photo-link').first()).toBeFocused();
+  expect(requests.some((u) => /friend\.ts|githubusercontent|RobotExpressive/.test(u))).toBe(false);
+  await page.locator('header a[href="/about"]').click();
+  await idle(page, 'friend');
+  await choose(page, 'Meet my Samoyed');
+  await expect(scene(page)).toContainText('This is my Samoyed.');
+  await page.keyboard.press('Escape');
+  await choose(page, 'Pet the dog');
+  await page.locator('header a[href="/log"]').click();
+  await idle(page, 'laptop');
+  await expect(page.locator('canvas')).toHaveAttribute('data-first', 'yes');
+  await expect(scene(page)).not.toContainText(/dog|Samoyed/);
+  expect(requests.filter((u) => u.endsWith('Rogue.glb'))).toHaveLength(1);
+  await page.goBack();
+  await idle(page, 'friend');
+  await page.goForward();
+  await idle(page, 'laptop');
+  await page.locator('header a[href="/login"]').click();
+  await expect(scene(page)).toHaveCount(0);
+  await expect(page.locator('canvas')).toHaveCount(0);
+});
+
+test('private entry and reduced motion avoid the renderer, preference survives reload', async ({
+  page
+}) => {
+  const graphics: string[] = [];
+  page.on('request', (r) => {
+    if (/\.glb|Scene\.svelte|threlte|three\.js/.test(r.url())) graphics.push(r.url());
+  });
+  for (const route of ['/tools/budget', '/admin', '/login', '/photos/999999']) {
+    await page.goto(route);
+    await expect(scene(page)).toHaveCount(0);
+  }
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto('/about');
+  await expect(scene(page)).toHaveAttribute('data-phase', 'still');
+  await page.getByRole('button', { name: 'Menu' }).click();
+  await expect(scene(page)).toBeHidden();
+  await page.getByRole('button', { name: 'Menu' }).click();
+  await choose(page, 'Pet the dog');
+  await expect(scene(page)).toContainText('scratch');
+  await page.getByRole('button', { name: 'Hide companion' }).click();
+  await page.reload();
+  await page.setViewportSize({ width: 740, height: 360 });
+  await page.locator('[data-landing=friend]').scrollIntoViewIfNeeded();
+  await expect(page.getByRole('button', { name: 'Show companion' })).toBeVisible();
+  await page.setViewportSize({ width: 500, height: 800 });
+  await page.getByRole('button', { name: 'Show companion' }).click();
+  await expect(scene(page).getByRole('img')).toBeVisible();
+  expect(graphics).toEqual([]);
+});
+
+for (const failure of ['WebGL', 'model', 'texture'])
+  test('accessible fallback on failed ' + failure, async ({ page }) => {
+    if (failure === 'WebGL')
+      await page.addInitScript(() => {
+        HTMLCanvasElement.prototype.getContext = () => null;
+      });
+    if (failure === 'model') await page.route('**/Rogue.glb', (r) => r.abort());
+    if (failure === 'texture')
+      await page.addInitScript(() => {
+        window.createImageBitmap = async () => {
+          throw Error('decode failed');
+        };
+      });
+    await page.goto('/photos');
+    await expect(scene(page)).toHaveAttribute('data-phase', 'still', { timeout: 10000 });
+    await expect(scene(page).getByRole('img')).toBeVisible();
+    await choose(page, 'Take a picture');
+    await expect(scene(page)).toContainText('Click.');
+  });
+
+test('leaving About during its delayed module load never revives that scene', async ({ page }) => {
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  await page.route('**/friend.ts*', async (route) => {
+    await gate;
+    await route.continue();
+  });
+  const pending = page.waitForRequest('**/friend.ts*');
+  await page.goto('/about');
+  await pending;
+  await page.locator('header a[href="/log"]').click();
+  await idle(page, 'laptop');
+  release();
+  await page.waitForLoadState('networkidle');
+  await idle(page, 'laptop');
+  await page.locator('.trigger').click();
+  await expect(scene(page)).not.toContainText('Samoyed');
+});

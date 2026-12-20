@@ -20,3 +20,4 @@ personal-website-*-*.json
 **/.venv/
 **/__pycache__/
 **/.pytest_cache/
+packages/companion/dist/

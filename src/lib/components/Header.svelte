@@ -1,7 +1,9 @@
 <script lang="ts">
+  import { navigationOpen } from '$lib/companion/stops';
   import { page } from '$app/state';
   let { signedIn = false, isAdmin = false, accountLabel = null }: { signedIn?: boolean; isAdmin?: boolean; accountLabel?: string | null } = $props();
   let open = $state(false);
+  $effect(() => { $navigationOpen = open; });
   let toolsMenu: HTMLDetailsElement;
   const links = [['/photos','Photos'],['/log','Log'],['/about','About']];
 </script>

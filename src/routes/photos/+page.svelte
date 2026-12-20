@@ -1,4 +1,4 @@
-<script lang="ts">
+<script lang="ts">import Landing from '$lib/companion/Landing.svelte';import {camera,viewing} from '$lib/companion/stops';
   import {goto} from '$app/navigation';
   import {onMount,tick} from 'svelte';
   import InlinePhotoViewer from '$lib/components/InlinePhotoViewer.svelte';
@@ -11,6 +11,10 @@
 
   let {data}=$props();
   let selected=$state<Photo|null>(null);
+  $effect(() => {
+    $viewing = !!selected;
+    return () => { $viewing = false; };
+  });
   let activePhotos=$state<Photo[]>([]);
   let anchorKey=$state<string|null>(null);
   let activeAlbumId=$state<number|null>(null);
@@ -64,7 +68,7 @@
 <section class="page-intro split-intro opening-screen photos-intro">
   <div><p class="eyebrow">Photos</p><h1>A record of<br/>places and moments.</h1><p>Captured on the road, at home, and in between. This is my visual log.</p></div>
   <div class="editorial-image">{#if data.settings.photo_hero_key}<PhotoImage photo={{storage_key:data.settings.photo_hero_key,alt_text:data.settings.photo_hero_alt}} eager/>{:else}<div class="image-fallback">Add a photo-page hero in Private</div>{/if}</div>
-  <ScrollCue target="photo-gallery"/>
+  <Landing stop={camera}/><ScrollCue target="photo-gallery"/>
 </section>
 
 <nav class="controls" id="photo-gallery" aria-label="Photo gallery controls">
@@ -72,6 +76,7 @@
   <a class:active={data.view==='albums'} href={query('albums')} onclick={(event)=>changeView(event,'albums')}>Albums</a>
   <a class:active={data.view==='places'} href={query('places')} onclick={(event)=>changeView(event,'places')}>Places</a>
   <label class="sort">Sort<select value={data.order==='ASC'?'oldest':'newest'} onchange={(event)=>changeSort((event.currentTarget as HTMLSelectElement).value)}><option value="newest">Newest first</option><option value="oldest">Oldest first</option></select></label>
+  <Landing stop={camera}/>
 </nav>
 
 {#if data.view==='albums'}

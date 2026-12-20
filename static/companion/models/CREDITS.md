@@ -1,0 +1,8 @@
+# Demo models
+
+Both models and their embedded animations are [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). They are served locally and excluded from the npm package.
+
+- [Rogue.glb](https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0/blob/aff755064be46dc287967fc5aff7fad64c898e62/addons/kaykit_character_pack_adventures/Characters/gltf/Rogue.glb) by Kay Lousberg. [KayKit license](https://github.com/KayKit-Game-Assets/KayKit-Character-Pack-Adventures-1.0/tree/aff755064be46dc287967fc5aff7fad64c898e62#license). Git blob `c8827661105eef7b2bfbef3bc676d41a47625733`.
+- [RobotExpressive.glb](https://github.com/mrdoob/three.js/blob/b924f0cad4058dc4dde71445c796980c3cd5b5ed/examples/models/gltf/RobotExpressive/RobotExpressive.glb) by Tomás Laulhé (Quaternius), modified by Don McCurdy. [Model notes](https://github.com/mrdoob/three.js/blob/b924f0cad4058dc4dde71445c796980c3cd5b5ed/examples/models/gltf/RobotExpressive/README.md). Git blob `6fec9cfb4b41cb319c70d38cf86965aba5630964`.
+
+The visitor SVG and procedural props, including the dog, were created for this demo.

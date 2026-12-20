@@ -1,0 +1,87 @@
+import { describe, expect, it, vi } from 'vitest';
+import { get } from 'svelte/store';
+import { acquire, createAnchors, destination, supported, Timeline } from '@westinperry/companion';
+import { rogue } from '../src/lib/companion/characters/rogue';
+import { robot } from '../src/lib/companion/characters/robot';
+import { camera, laptop } from '../src/lib/companion/stops';
+import { camera as buildCamera } from '../src/lib/companion/props';
+import { arrive } from '../packages/companion/src/renderer';
+import { AnimationMixer, Group } from 'three';
+
+const picture = camera.actions[0];
+
+describe('companion', () => {
+  it('breaks ties in document order and reaches short final sections', () => {
+    const first = { top: 220, bottom: 340 };
+    const last = { top: 540, bottom: 650 };
+    expect(destination([first, last], 800, false)).toBe(first);
+    expect(destination([first, last], 800, true)).toBe(last);
+    expect(destination([first, last], 250, true)).toBe(first);
+    expect(destination([first, last], 200, false)).toBeUndefined();
+  });
+  it('keeps the same prop registered at two independent stops', () => {
+    const anchors = createAnchors();
+    const a = anchors.register({} as HTMLElement, camera);
+    const b = anchors.register({} as HTMLElement, camera);
+    expect(get(anchors)).toHaveLength(2);
+    expect(get(anchors)[0].stop).not.toBe(get(anchors)[1].stop);
+    a.destroy();
+    expect(get(anchors)).toHaveLength(1);
+    b.destroy();
+    expect(get(anchors)).toHaveLength(0);
+  });
+  it('disposes late loads after route teardown', async () => {
+    const abort = new AbortController();
+    const dispose = vi.fn();
+    const result = acquire(Promise.resolve(3), abort.signal, dispose);
+    abort.abort();
+    expect(await result).toBeUndefined();
+    expect(dispose).toHaveBeenCalledWith(3);
+  });
+  it('handles missing animation, socket and reduced motion without starting', () => {
+    expect(supported(robot, picture)).toBe(false);
+    expect(supported({ ...rogue, sockets: {} }, picture)).toBe(false);
+    expect(new Timeline().start(rogue, picture, true)).toBeUndefined();
+    expect(laptop().actions[1].text).toContain('just yet');
+  });
+  it('crosses every marker and includes follow-through on a slow frame', () => {
+    const timeline = new Timeline();
+    const cleanup = vi.fn();
+    const session = timeline.start(rogue, picture, false)!;
+    session.cleanup(cleanup);
+    expect(timeline.start(rogue, picture, false)).toBeUndefined();
+    const events: string[] = [];
+    timeline.tick(10, rogue.markers, (step, t, dt, first, event) => {
+      if (event) events.push(event.marker);
+      if (step.clip === 'cameraReturn' && t === step.duration) events.push('finish');
+    });
+    expect(events).toEqual(['grip', 'shutter', 'release', 'finish']);
+    expect(session.signal.aborted).toBe(true);
+    expect(cleanup).toHaveBeenCalledOnce();
+  });
+  it.each([0.72, 2.85])('restores a separate runtime instance on interruption at %s', (time) => {
+    const stage = buildCamera();
+    const other = buildCamera();
+    const body = new Group();
+    const right = new Group();
+    body.add(right);
+    const rig = {
+      body,
+      mixer: new AnimationMixer(body),
+      blend: vi.fn(),
+      sockets: { right },
+      joints: {}
+    };
+    const scene = arrive(rig, rogue, camera, stage, vi.fn());
+    scene.update(1);
+    expect(scene.action(picture)).toBe(true);
+    expect(scene.action(picture)).toBe(false);
+    scene.update(time);
+    expect(stage.prop?.parent).toBe(time < 1 ? right : stage.root);
+    expect(other.prop?.parent).toBe(other.root);
+    scene.destroy();
+    expect(stage.prop?.parent).toBe(stage.root);
+    expect(stage.prop?.position.toArray()).toEqual(other.prop?.position.toArray());
+    expect(body.parent).toBeNull();
+  });
+});

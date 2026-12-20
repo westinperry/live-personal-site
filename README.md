@@ -4,7 +4,7 @@ A server-rendered personal archive built with SvelteKit, Svelte 5, TypeScript, M
 
 ## Prerequisites
 
-- Node.js 24.10 or newer
+- Node.js 24.x from 24.10 onward
 - npm
 - Docker with Docker Compose (for the local MySQL database)
 
@@ -175,3 +175,7 @@ register its handler URI; ordinary HTTP development uses popup sign-in.
 ## Retired Tools
 
 Football was removed from the application. Historical migrations 006_football.sql and 007_football_node.sql still create its tables on fresh installs. Existing tables and data remain in place.
+
+## Interactive companion
+
+See the [local preview, verification and model replacement guide](docs/companion.md) and [workspace API](packages/companion/README.md). Set `PUBLIC_COMPANION=off` to run the regular archive.

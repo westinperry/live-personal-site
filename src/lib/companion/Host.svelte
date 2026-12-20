@@ -1,0 +1,16 @@
+<script lang="ts">
+  import { page } from '$app/state';
+  import { env } from '$env/dynamic/public';
+  import { Companion } from '@westinperry/companion';
+  import { anchors, viewing, navigationOpen } from './stops';
+  import { rogue } from './characters/rogue';
+</script>
+
+{#if env.PUBLIC_COMPANION !== 'off' && page.status === 200 && !page.error && ['/', '/photos', '/log', '/about'].includes(page.url.pathname)}
+  <Companion
+    {anchors}
+    actor={rogue}
+    graphics={env.PUBLIC_COMPANION !== 'still'}
+    suspended={$viewing || $navigationOpen}
+  />
+{/if}

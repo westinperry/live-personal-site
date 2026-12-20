@@ -4,7 +4,7 @@
   "version": "1.0.0",
   "type": "module",
   "engines": {
-    "node": ">=24.10.0"
+    "node": ">=24.10.0 <25"
   },
   "scripts": {
     "dev": "vite dev",
@@ -12,31 +12,47 @@
     "build:hostinger": "npm run db:migrate && npm run build:app",
     "build:app": "vite build",
     "preview": "node build",
-    "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
+    "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json && svelte-check --tsconfig packages/companion/tsconfig.json",
     "test": "vitest run",
     "test:e2e": "playwright test",
     "db:migrate": "tsx scripts/migrate.ts",
     "db:seed": "tsx scripts/seed.ts",
     "admin:create": "tsx scripts/admin-create.ts",
-    "firebase:check": "tsx scripts/firebase-check.ts"
+    "firebase:check": "tsx scripts/firebase-check.ts",
+    "companion:build": "npm run build -w @westinperry/companion",
+    "predev": "npm run companion:build",
+    "prebuild:app": "npm run companion:build",
+    "precheck": "npm run companion:build",
+    "pretest": "npm run companion:build",
+    "companion:validate": "tsx scripts/validate-companion.ts",
+    "companion:preview": "npm run companion:build && vite dev preview --config preview/vite.config.ts --host 127.0.0.1 --port 5198",
+    "companion:pack-test": "node scripts/test-companion-pack.mjs"
   },
   "dependencies": {
     "@sveltejs/adapter-node": "5.5.7",
     "@sveltejs/kit": "2.70.3",
+    "@threlte/core": "8.7.0",
+    "@westinperry/companion": "0.1.0",
     "dotenv": "^17.2.2",
     "firebase": "^12.19.0",
     "firebase-admin": "^14.5.0",
     "mysql2": "^3.14.5",
-    "svelte": "5.56.10"
+    "svelte": "5.56.10",
+    "three": "0.187.0"
   },
   "devDependencies": {
     "@playwright/test": "1.62.1",
+    "@sveltejs/package": "2.5.8",
     "@sveltejs/vite-plugin-svelte": "^7.0.0",
     "@types/node": "^22.18.1",
+    "@types/three": "0.187.0",
     "svelte-check": "^4.3.1",
     "tsx": "^4.20.5",
     "typescript": "^5.9.2",
     "vite": "8.2.2",
     "vitest": "4.1.11"
-  }
+  },
+  "workspaces": [
+    "packages/companion"
+  ]
 }
