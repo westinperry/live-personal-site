@@ -35,8 +35,20 @@ export interface Choice {
   fallback?: string;
 }
 export type PageEntry = 'appear' | 'walk-in';
-export type EntryCorner = 'bottom-left' | 'bottom-right' | 'top-left' | 'top-right';
+export type EntryCorner = 'nearest' | 'bottom-left' | 'bottom-right' | 'top-left' | 'top-right';
 export type Phase = 'arriving' | 'walking' | 'waiting' | 'idle' | 'acting' | 'talking' | 'suspended';
+
+export function resolveCorner(
+  corner: EntryCorner,
+  station: Pick<DOMRectReadOnly, 'left' | 'top' | 'width' | 'height'>,
+  width: number,
+  height: number
+): Exclude<EntryCorner, 'nearest'> {
+  if (corner !== 'nearest') return corner;
+  const left = station.left + station.width / 2 < width / 2;
+  const top = station.top + station.height / 2 < height / 2;
+  return top ? (left ? 'top-left' : 'top-right') : (left ? 'bottom-left' : 'bottom-right');
+}
 
 export function supported(actor: Character, choice: Choice) {
   return (

@@ -40,13 +40,38 @@ export function createTrail(
   let x = 0;
   let parked = false;
 
-  function update(dt: number, path: PathLayout) {
-    const { index, height, centers, viewport, scroll, settled } = path;
+  function layout({ height, centers }: PathLayout) {
     const width = view.right * 2;
     const origin = width - height * 0.84;
     const lane = width - height * 0.34;
-    const inset = height / 2;
     stations.forEach((group, i) => place(group, origin, centers[i]));
+    return { origin, lane, inset: height / 2 };
+  }
+
+  // Position the props and prepare document coordinates for the handoff.
+  // Only start the station's local animation once the walk actually ends.
+  const cornerPose = { position: new Vector3(), yaw: -0.4 };
+  function entryTarget(path: PathLayout, fromTop: boolean) {
+    const { index, centers, viewport, scroll } = path;
+    const { origin, lane, inset } = layout(path);
+    dock = index ?? undefined;
+    if (index === null) {
+      const corner = Math.min(inset + 12, viewport / 2);
+      const y = fromTop ? corner : viewport - corner;
+      x = lane;
+      pageY = y + scroll;
+      place(walker, x, y);
+      return cornerPose;
+    }
+    pageY = centers[index] + scroll;
+    x = origin + waiting[index].x * view.zoom;
+    place(walker, origin, centers[index]);
+    return { position: waiting[index], yaw: stops[index].yaw ?? -0.4 };
+  }
+
+  function update(dt: number, path: PathLayout) {
+    const { index, height, centers, viewport, scroll, settled } = path;
+    const { origin, lane, inset } = layout(path);
 
     if (pageY === undefined) {
       // Direct entry starts at the visible station. In a gap, approach
@@ -133,6 +158,7 @@ export function createTrail(
   }
 
   return {
+    entryTarget,
     update,
     action: (choice: Choice) => local?.action(choice) ?? false,
     destroy() {

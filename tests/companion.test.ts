@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { get } from 'svelte/store';
-import { acquire, createAnchors, destination, supported, Timeline } from '@westinperry/companion';
+import { acquire, createAnchors, destination, resolveCorner, supported, Timeline } from '@westinperry/companion';
 import { beach } from '../src/lib/companion/characters/beach';
 import { rogue } from '../src/lib/companion/characters/rogue';
 import { robot } from '../src/lib/companion/characters/robot';
@@ -36,6 +36,18 @@ describe('companion', () => {
     expect(destination([entering, leaving], 800, false, leaving)).toBe(entering);
     expect(destination([leaving], 800, false, leaving)).toBeUndefined();
   });
+  it('chooses the nearest corner by station center unless a corner is specified', () => {
+    const station = { left: 350, top: 260, width: 200, height: 100 };
+    const corner = () => resolveCorner('nearest', station, 800, 600);
+    expect(corner()).toBe('bottom-right');
+    station.top = 20;
+    expect(corner()).toBe('top-right');
+    station.left = 50;
+    expect(corner()).toBe('top-left');
+    station.top = 450;
+    expect(corner()).toBe('bottom-left');
+    expect(resolveCorner('top-right', station, 800, 600)).toBe('top-right');
+  });
   it.each(['bottom-left', 'bottom-right', 'top-left', 'top-right'] as const)(
     'enters from the %s viewport corner and restores the original pose',
     (corner) => {
@@ -45,7 +57,7 @@ describe('companion', () => {
       view.zoom = 50;
       view.updateMatrixWorld();
       const entry = {
-        corner, left: 810, top: 440, width: 300, height: 160, viewportWidth: 1280, viewportHeight: 800
+        page: 'test', corner, left: 810, top: 440, width: 300, height: 160, viewportWidth: 1280, viewportHeight: 800
       };
       view.setViewOffset(300, 160, -810, -440, 1280, 800);
       const body = new Group();
@@ -72,6 +84,53 @@ describe('companion', () => {
       expect(blend).toHaveBeenLastCalledWith('idle');
     }
   );
+  it('keeps a continuous stride when scrolling moves and replaces the entrance target', () => {
+    const view = new OrthographicCamera(-180, 180, 400, -400);
+    view.position.set(0, 3.15, 10);
+    view.lookAt(0, 1.19, 0);
+    view.zoom = 50;
+    view.updateMatrixWorld();
+    const entry = {
+      page: '/', corner: 'bottom-right', left: 820, top: 620, width: 360, height: 800,
+      viewportWidth: 1280, viewportHeight: 800
+    } as const;
+    view.setViewOffset(360, 800, -entry.left, 0, 1280, 800);
+    const body = new Group();
+    const rig = { body, mixer: new AnimationMixer(body), blend: vi.fn(), sockets: {}, joints: {} };
+    const stops = [camera, laptop()];
+    const stages = stops.map(() => ({ root: new Group() }));
+    const status = vi.fn();
+    const trail = createTrail(new Scene(), view, rig, rogue, stops, stages, status);
+    const path: PathLayout = {
+      stops, centers: [700, 1800], viewport: 800, height: 150, index: 0, scroll: 0, settled: true
+    };
+    const walk = walkIn(rig, view, entry);
+    const screen = () => {
+      const p = body.getWorldPosition(new Vector3()).project(view);
+      return [(p.x + 1) * 640, (1 - p.y) * 400];
+    };
+    const step = (dt: number) => walk.update(dt, entry, trail.entryTarget(path, walk.point.y < 400));
+    expect(step(0.35)).toBe(true);
+    for (const [scroll, index] of [[300, 0], [900, null], [1600, 1]] as const) {
+      const [x, y] = screen();
+      path.scroll = scroll;
+      path.index = index;
+      path.centers = [700 - scroll, 1800 - scroll];
+      expect(step(1 / 60)).toBe(true);
+      const [nextX, nextY] = screen();
+      const stride = Math.hypot(nextX - x, nextY - y);
+      expect(stride).toBeGreaterThan(0);
+      expect(stride).toBeLessThanOrEqual(420 / 60 + 1e-6);
+      expect(Math.sign(nextY - y)).toBe(index === null ? 1 : -1);
+    }
+    expect(status).not.toHaveBeenCalled();
+    expect(step(3)).toBe(false);
+    const landed = screen();
+    trail.update(0, path);
+    expect(screen()).toEqual(landed);
+    expect(status).toHaveBeenCalledWith('idle');
+    trail.destroy();
+  });
   it('scrolls with the document, enters from either edge and walks to a station or corner', () => {
     const scene = new Scene();
     const view = new OrthographicCamera(-180, 180, 400, -400);

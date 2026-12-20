@@ -16,7 +16,7 @@ Copy [example/App.svelte](example/App.svelte) into your app. Save [RobotExpressi
 
 ## Page entrances
 
-The default `pageEntry="walk-in"` brings the actor in from the bottom-left viewport corner on the first enabled page and on each page change. Set `pageEntry="appear"` for immediate placement. `entryCorner` accepts `bottom-left`, `bottom-right`, `top-left` and `top-right`.
+The default `pageEntry="walk-in"` brings the actor in from the viewport corner nearest the center of the first selected station on the first enabled page and on each page change. Set `pageEntry="appear"` for immediate placement. `entryCorner` defaults to `nearest` and also accepts `bottom-left`, `bottom-right`, `top-left` and `top-right`.
 
 ```svelte
 <Companion
@@ -24,11 +24,11 @@ The default `pageEntry="walk-in"` brings the actor in from the bottom-left viewp
   {actor}
   pageKey={page.url.pathname}
   pageEntry="walk-in"
-  entryCorner="bottom-left"
+  entryCorner="nearest"
 />
 ```
 
-The SvelteKit example uses a reactive pathname. In another router, pass a string or number that changes with the page. If omitted, the host reads the browser pathname as landings register. Keep the key stable during in-page scrolling and temporary suspension. A scroll or resize interrupts the entrance. Reduced motion and still graphics skip it.
+The SvelteKit example uses a reactive pathname. In another router, pass a string or number that changes with the page. If omitted, the host reads the browser pathname as landings register. Keep the key stable during in-page scrolling and temporary suspension. During the entrance, scrolling or resizing redirects the actor from his current screen position to the updated destination. Reduced motion and still graphics skip it.
 
 ## Add a stop
 

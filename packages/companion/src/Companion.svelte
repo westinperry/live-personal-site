@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
   import type { Anchors, PathLayout, Stop } from './anchors.js';
-  import { destination, supported, type Character, type EntryCorner, type PageEntry, type Phase } from './core.js';
+  import { destination, resolveCorner, supported, type Character, type EntryCorner, type PageEntry, type Phase } from './core.js';
   import type { Entrance } from './entrance.js';
   import type SceneComponent from './Scene.svelte';
 
@@ -13,7 +13,7 @@
     connected = false,
     pageKey,
     pageEntry = 'walk-in',
-    entryCorner = 'bottom-left',
+    entryCorner = 'nearest',
     preference = 'companion-hidden'
   }: {
     anchors: Anchors;
@@ -101,12 +101,15 @@
     let timer = 0;
     let pending: Stop | undefined;
     let lastScroll = scrollY;
-    function enter(column: Pick<DOMRectReadOnly, 'left' | 'top' | 'width' | 'height'>) {
-      if (lastPage === page) return;
-      lastPage = page;
-      if (pageEntry !== 'walk-in' || still || hidden || !active) return;
+    function measureEntry(column: Pick<DOMRectReadOnly, 'left' | 'top' | 'width' | 'height'>) {
+      if (!entry) {
+        if (lastPage === page) return;
+        lastPage = page;
+        if (pageEntry !== 'walk-in' || still || hidden || !active) return;
+      }
       entry = {
-        corner: entryCorner,
+        page,
+        corner: entry?.corner ?? resolveCorner(entryCorner, column, innerWidth, innerHeight),
         left: column.left,
         top: column.top,
         // Standalone art occupies 55% of the landing with a 150% canvas.
@@ -124,12 +127,9 @@
           return { key, stop, top, bottom, left, width, height };
         })
         .filter((s) => s.width && s.height);
-      if (
-        entry && (lastScroll !== scrollY || entry.viewportWidth !== innerWidth ||
-          entry.viewportHeight !== innerHeight)
-      ) {
-        entry = undefined;
-      }
+      // Scroll offsets can round to a device pixel at scrollIntoView boundaries.
+      const tolerance = 0.5 / devicePixelRatio;
+      const full = spots.filter((s) => s.top >= -tolerance && s.bottom <= innerHeight + tolerance);
       const previous = spots.find((s) => s.stop === active);
       const end = scrollY + innerHeight >= document.documentElement.scrollHeight - 2;
       if (connect && spots.length === stops.length) {
@@ -143,10 +143,7 @@
         }
         // A docked actor leaves with his prop. A new destination must fit
         // entirely on screen, even when several stations are partly visible.
-        const docked = phase === 'idle' || phase === 'acting';
-        // Scroll offsets can round to a device pixel at scrollIntoView boundaries.
-        const tolerance = 0.5 / devicePixelRatio;
-        const full = spots.filter((s) => s.top >= -tolerance && s.bottom <= innerHeight + tolerance);
+        const docked = !entry && (phase === 'idle' || phase === 'acting');
         const keep = docked && previous && previous.bottom > 0 && previous.top < innerHeight;
         const station = keep && (timer || full.length)
           ? previous
@@ -164,14 +161,24 @@
         walk = false;
         active = station?.stop;
         if (station) lastStation = station.key;
-        enter(column);
+        measureEntry(column);
         position = style(column) +
           `;--track-top:${-column.top}px;--track-height:${innerHeight}px`;
         return;
       }
       lastScroll = scrollY;
       path = undefined;
-      const next = destination(spots, innerHeight, end, previous);
+      const next = destination(entry && full.length ? full : spots, innerHeight, end, previous);
+      if (entry && (next || previous)) {
+        // Keep walking across standalone landings, including repeated props.
+        const target = next ?? previous!;
+        active = target.stop;
+        pending = target.stop;
+        lastStation = target.key;
+        measureEntry(target);
+        position = style(target);
+        return;
+      }
       if (next && next === previous) {
         position = style(next);
         return;
@@ -187,7 +194,7 @@
         lastStation = next.key;
         position = style(next);
         active = next.stop;
-        enter(next);
+        measureEntry(next);
       }
     }
     function style(s: { top: number; left: number; width: number; height: number }) {
@@ -314,7 +321,10 @@
               {walk}
               {path}
               {entry}
-              entered={() => (entry = undefined)}
+              entered={() => {
+                entry = undefined;
+                measure();
+              }}
               {paused}
               status={(value) => {
                 if (value === 'walking' || value === 'arriving' || value === 'waiting') {

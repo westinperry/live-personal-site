@@ -14,6 +14,35 @@ async function choose(page: Page, name: string) {
   await page.locator('.panel').getByRole('button', { name }).click();
 }
 
+test('scrolling mid-entrance redirects the same walk to the camera', async ({ page }) => {
+  await page.goto('/');
+  const canvas = page.locator('.companion[data-entry] canvas:visible');
+  await canvas.waitFor();
+  const states = await canvas.evaluate(async (node) => {
+    const host = node.closest<HTMLElement>('.companion')!;
+    const frame = () => new Promise(requestAnimationFrame);
+    const state = () => [host.dataset.entry, host.dataset.phase, host.dataset.stop];
+    await frame();
+    await frame();
+    const start = state();
+    window.scrollTo({ top: 210, behavior: 'instant' });
+    await frame();
+    await frame();
+    const moved = state();
+    document.querySelector('[data-landing=camera]')!.scrollIntoView({ block: 'start', behavior: 'instant' });
+    await frame();
+    await frame();
+    return [start, moved, state()];
+  });
+  expect(states).toEqual([
+    ['bottom-right', 'walking', 'fence'],
+    ['bottom-right', 'walking', 'fence'],
+    ['bottom-right', 'walking', 'camera']
+  ]);
+  await idle(page, 'camera');
+  await expect(scene(page)).not.toHaveAttribute('data-entry');
+});
+
 test('one actor across navigation, interrupted actions and viewer suspension', async ({ page }) => {
   test.setTimeout(60000);
   const requests: string[] = [];
@@ -41,7 +70,7 @@ test('one actor across navigation, interrupted actions and viewer suspension', a
   await choose(page, 'Use the laptop');
   await expect(scene(page)).toHaveAttribute('data-phase', 'acting');
   await page.locator('header a[href="/photos"]').click();
-  await expect(scene(page)).toHaveAttribute('data-entry', 'bottom-left');
+  await expect(scene(page)).toHaveAttribute('data-entry', 'bottom-right');
   await expect(scene(page)).toHaveAttribute('data-phase', 'walking');
   await idle(page, 'camera');
   await expect(scene(page)).not.toHaveAttribute('data-entry');
@@ -66,7 +95,7 @@ test('one actor across navigation, interrupted actions and viewer suspension', a
   await expect(scene(page)).not.toContainText(/dog|Samoyed/);
   expect(requests.filter((u) => u.endsWith(model))).toHaveLength(1);
   await page.goBack();
-  await expect(scene(page)).toHaveAttribute('data-entry', 'bottom-left');
+  await expect(scene(page)).toHaveAttribute('data-entry', 'bottom-right');
   await idle(page, 'friend');
   await page.goForward();
   await idle(page, 'laptop');

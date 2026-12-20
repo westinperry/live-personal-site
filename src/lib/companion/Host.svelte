@@ -12,7 +12,7 @@
     actor={siteActor}
     pageKey={page.url.pathname}
     pageEntry="walk-in"
-    entryCorner="bottom-left"
+    entryCorner="nearest"
     connected={page.url.pathname === '/'}
     graphics={env.PUBLIC_COMPANION !== 'still'}
     suspended={$viewing || $navigationOpen}

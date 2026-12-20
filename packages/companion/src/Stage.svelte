@@ -56,6 +56,7 @@
   });
   let rig = $state.raw<Awaited<ReturnType<typeof loadActor>>>();
   let entrance: ReturnType<typeof walkIn> | undefined;
+  let resume: Pick<ReturnType<typeof walkIn>, 'page' | 'point'> | undefined;
   let runtime: ReturnType<typeof arrive> | undefined;
   let trail: ReturnType<typeof createTrail> | undefined;
   const route = $derived(path?.stops);
@@ -115,7 +116,7 @@
     });
     return () => {
       controller.abort();
-      entrance?.finish();
+      if (entrance) resume = { page: entrance.page, point: entrance.point };
       entrance = undefined;
       if (!runtime && !trail) loaded.forEach((stage) => dispose(stage.root));
       runtime?.destroy();
@@ -142,18 +143,19 @@
       const dt = Math.min(delta, 0.1);
       if (entry && rig && (runtime || (trail && path))) {
         if (!entrance) {
-          if (trail && path) trail.update(0, path);
-          entrance = walkIn(rig, view, entry);
+          const point = resume?.page === entry.page ? resume.point : undefined;
+          entrance = walkIn(rig, view, entry, point);
+          resume = undefined;
+          status('walking');
         }
-        if (!entrance.update(dt)) {
-          entrance = undefined;
-          entered();
-        }
-        return;
+        const goal = trail && path
+          ? trail.entryTarget(path, entrance.point.y < path.viewport / 2)
+          : undefined;
+        if (entrance.update(dt, entry, goal)) return;
+        entrance = undefined;
+        entered();
+        if (runtime) status('idle');
       }
-      // A scroll or resize can interrupt the walk before the next frame.
-      entrance?.finish();
-      entrance = undefined;
       if (trail && path) moving = trail.update(dt, path);
       else if (runtime) moving = runtime.update(dt);
     },

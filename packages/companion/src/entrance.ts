@@ -4,7 +4,8 @@ import type { loadActor } from './renderer.js';
 
 /** The normal canvas bounds and the temporary drawing area for a page entrance. */
 export interface Entrance {
-  corner: EntryCorner;
+  page: string | number;
+  corner: Exclude<EntryCorner, 'nearest'>;
   left: number;
   top: number;
   width: number;
@@ -16,45 +17,56 @@ export interface Entrance {
 export function walkIn(
   rig: Awaited<ReturnType<typeof loadActor>>,
   view: OrthographicCamera,
-  entry: Entrance
+  entry: Entrance,
+  resume?: { x: number; y: number }
 ) {
   const { body, mixer, blend } = rig;
   const { corner, viewportWidth: width, viewportHeight: height } = entry;
-  const end = body.position.clone();
-  const yaw = body.rotation.y;
-  const feet = body.getWorldPosition(new Vector3()).project(view);
-  const targetX = (feet.x + 1) * width / 2;
-  const targetY = (1 - feet.y) * height / 2;
+  const standing = { position: body.position.clone(), yaw: body.rotation.y };
   const size = Math.min(view.zoom * 2.95, height);
-  const startX = corner.endsWith('left') ? -size * 0.35 : width + size * 0.35;
-  const startY = corner.startsWith('bottom') ? height - size * 0.1 : size * 0.9;
-  const dx = startX - targetX;
-  const dy = startY - targetY;
-  // Translate parallel to the camera plane so the prop and its shadow stay put.
-  const offset = new Vector3(dx, -dy, 0).applyQuaternion(view.quaternion).divideScalar(view.zoom);
-  const heading = Math.atan2(-dx, -dy);
-  const turn = Math.atan2(Math.sin(yaw - heading), Math.cos(yaw - heading));
-  const duration = Math.min(2.6, Math.max(0.85, Math.hypot(dx, dy) / 420));
-  let elapsed = 0;
+  const point = resume ?? {
+    x: corner.endsWith('left') ? -size * 0.35 : width + size * 0.35,
+    y: corner.startsWith('bottom') ? height - size * 0.1 : size * 0.9
+  };
+  const feet = new Vector3();
+  const offset = new Vector3();
+  let speed = 0;
+  let heading: number | undefined;
   blend('walk');
 
-  function finish() {
-    body.position.copy(end);
-    body.rotation.y = yaw;
-    blend('idle');
-  }
-  function update(dt: number) {
-    elapsed += dt;
-    if (elapsed >= duration) {
-      finish();
+  function update(dt: number, layout = entry, goal = standing) {
+    // Keep the last rendered feet in viewport pixels. The station and even
+    // the walker's parent can move by a whole screen between frames.
+    body.position.copy(goal.position);
+    body.getWorldPosition(feet).project(view);
+    const targetX = (feet.x + 1) * layout.viewportWidth / 2;
+    const targetY = (1 - feet.y) * layout.viewportHeight / 2;
+    const dx = targetX - point.x;
+    const dy = targetY - point.y;
+    const distance = Math.hypot(dx, dy);
+    if (!speed) speed = distance / Math.min(2.6, Math.max(0.85, distance / 420));
+    else speed = Math.max(speed, Math.min(420, distance / 0.85));
+    const step = speed * dt;
+    if (distance <= step) {
+      body.rotation.y = goal.yaw;
+      blend('idle');
       return false;
     }
-    const progress = elapsed / duration;
-    const faceProp = Math.max(0, (elapsed - duration + 0.22) / 0.22);
-    body.rotation.y = heading + turn * faceProp;
-    body.position.copy(end).addScaledVector(offset, 1 - progress);
+    point.x += dx * step / distance;
+    point.y += dy * step / distance;
+    offset.set(point.x - targetX, targetY - point.y, 0)
+      .applyQuaternion(view.quaternion).divideScalar(view.zoom);
+    body.position.add(offset);
+
+    const direction = Math.atan2(dx, dy);
+    heading ??= direction;
+    const turn = direction - heading;
+    heading += Math.atan2(Math.sin(turn), Math.cos(turn)) * Math.min(1, dt * 12);
+    const faceProp = Math.max(0, 1 - (distance - step) / (speed * 0.22));
+    const yaw = goal.yaw - heading;
+    body.rotation.y = heading + Math.atan2(Math.sin(yaw), Math.cos(yaw)) * faceProp;
     mixer.update(dt);
     return true;
   }
-  return { update, finish };
+  return { update, point, page: entry.page };
 }

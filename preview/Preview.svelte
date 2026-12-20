@@ -9,7 +9,7 @@
   let actor = $state.raw(siteActor);
   let stop = $state.raw(fence);
   let pageEntry = $state<PageEntry>('walk-in');
-  let entryCorner = $state<EntryCorner>('bottom-left');
+  let entryCorner = $state<EntryCorner>('nearest');
   let pageKey = $state(0);
 </script>
 
@@ -37,6 +37,7 @@
   <label>
     Corner
     <select bind:value={entryCorner} disabled={pageEntry === 'appear'}>
+      <option value="nearest">Nearest to station</option>
       <option value="bottom-left">Bottom left</option>
       <option value="bottom-right">Bottom right</option>
       <option value="top-left">Top left</option>
