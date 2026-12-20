@@ -141,13 +141,9 @@
             read();
           }, 120);
         }
-        // A docked actor leaves with his prop. A new destination must fit
-        // entirely on screen, even when several stations are partly visible.
-        const docked = !entry && (phase === 'idle' || phase === 'acting');
-        const keep = docked && previous && previous.bottom > 0 && previous.top < innerHeight;
-        const station = keep && (timer || full.length)
-          ? previous
-          : destination(full, innerHeight, end, previous);
+        // Keep the current station only while the whole landing fits.
+        // A clipped prop can scroll away while the actor walks to safety.
+        const station = destination(full, innerHeight, end, previous);
         const column = station ?? spots[0];
         path = {
           stops,
