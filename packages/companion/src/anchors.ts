@@ -55,7 +55,10 @@ export type Anchors = ReturnType<typeof createAnchors>;
 export interface PathLayout {
   stops: Stop[];
   centers: number[];
-  index: number;
+  /** No destination until a full landing is available. */
+  index: number | null;
+  scroll: number;
+  settled: boolean;
   height: number;
   viewport: number;
 }

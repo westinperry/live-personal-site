@@ -6,6 +6,7 @@ import { robot } from '../src/lib/companion/characters/robot';
 import { camera, laptop } from '../src/lib/companion/stops';
 import { camera as buildCamera } from '../src/lib/companion/props';
 import { arrive } from '../packages/companion/src/renderer';
+import type { PathLayout } from '../packages/companion/src/anchors';
 import { createTrail } from '../packages/companion/src/trail';
 import { AnimationMixer, Group, OrthographicCamera, Scene, Vector3 } from 'three';
 
@@ -33,7 +34,7 @@ describe('companion', () => {
     expect(destination([entering, leaving], 800, false, leaving)).toBe(entering);
     expect(destination([leaving], 800, false, leaving)).toBeUndefined();
   });
-  it('walks the same rig between fixed props, including equal-height scroll jumps', () => {
+  it('scrolls with the document, enters from either edge and walks to a station or corner', () => {
     const scene = new Scene();
     const view = new OrthographicCamera(-180, 180, 400, -400);
     view.zoom = 50;
@@ -44,43 +45,71 @@ describe('companion', () => {
     const stages = [{ root: new Group() }, { root: new Group() }];
     const status = vi.fn();
     const trail = createTrail(scene, view, rig, rogue, stops, stages, status);
-    const layout = { stops, centers: [200, 1300], viewport: 800, index: 0, height: 150 };
-    const position = () => body.getWorldPosition(new Vector3()).multiplyScalar(view.zoom);
+    const layout: PathLayout = {
+      stops, centers: [200, 1300], viewport: 800, index: 0, height: 150, scroll: 0, settled: true
+    };
+    const y = () => 400 - body.getWorldPosition(new Vector3()).y * view.zoom;
     const step = () => trail.update(1 / 60, layout);
+    const scroll = (offset: number, index: number | null, settled = true) => {
+      layout.scroll = offset;
+      layout.centers = [200 - offset, 1300 - offset];
+      layout.index = index;
+      layout.settled = settled;
+      step();
+    };
+    const rest = () => {
+      for (let i = 0; i < 240; i++) if (!step()) return;
+      throw Error('expected on-demand rendering to stop');
+    };
     step();
     const walker = body.parent;
-    const start = position();
-    layout.centers = [-900, 200];
-    layout.index = 1;
-    step();
+    scroll(220, 0);
+    expect(y()).toBeCloseTo(-20); // even a partly clipped actor follows the prop
+    scroll(1100, 1, false);
+    expect(y()).toBeCloseTo(-900);
+    expect(blend).not.toHaveBeenCalledWith('walk');
+    scroll(1100, 1);
     expect(blend).toHaveBeenLastCalledWith('walk');
-    expect(position().distanceTo(start)).toBeLessThan(5);
+    expect(y()).toBeLessThan(0);
     const desk = stages[1].root.getWorldPosition(new Vector3());
-    for (let i = 0; i < 15; i++) step();
-    expect(position().x).toBeGreaterThan(start.x + 10);
+    for (let i = 0; i < 24; i++) step();
+    expect(y()).toBeGreaterThan(0);
+    expect(y()).toBeLessThan(200);
     expect(stages[1].root.getWorldPosition(new Vector3())).toEqual(desk);
-    for (let i = 0; i < 100; i++) step();
+    rest();
+    expect(y()).toBeCloseTo(200);
     expect(status).toHaveBeenLastCalledWith('idle');
     expect(body.parent).toBe(walker);
 
-    layout.centers = [-150, 950];
-    step();
-    const bottom = position();
-    layout.centers = [130, 1230];
-    layout.index = 0;
-    for (let i = 0; i < 24; i++) step();
-    const halfway = position();
-    expect(halfway.y).toBeGreaterThan(bottom.y + 100);
-    expect(halfway.y).toBeLessThan(400 - 130);
-    expect(status).toHaveBeenLastCalledWith('walking');
-    // A reversal should turn the existing walk around without a jump.
-    layout.centers = [-500, 600];
-    layout.index = 1;
-    step();
-    expect(position().distanceTo(halfway)).toBeLessThan(8);
-    for (let i = 0; i < 180; i++) step();
-    expect(position().y).toBeCloseTo(400 - 600);
+    scroll(400, null);
+    expect(y()).toBeGreaterThan(800);
+    rest();
+    expect(status).toHaveBeenLastCalledWith('waiting');
+    expect(y()).toBeCloseTo(713, 0);
+    const parked = y();
+    scroll(430, null, false);
+    expect(y()).toBeCloseTo(parked - 30);
+    scroll(0, 0);
+    expect(y()).toBeGreaterThan(800);
+    rest();
+    expect(y()).toBeCloseTo(200);
+
+    scroll(400, null);
+    rest();
+    expect(y()).toBeCloseTo(87, 0);
+    expect(status).toHaveBeenLastCalledWith('waiting');
+    expect(trail.action(picture)).toBe(false);
+    scroll(900, 1);
+    for (let i = 0; i < 35; i++) step();
+    const before = y();
+    scroll(940, 1, false);
+    expect(Math.abs(y() - (before - 40))).toBeLessThan(8);
+    // A reversal skips the abandoned destination and enters from below.
+    scroll(0, 0);
+    expect(y()).toBeGreaterThan(800);
+    rest();
     expect(status).toHaveBeenLastCalledWith('idle');
+    expect(y()).toBeCloseTo(200);
     trail.destroy();
     expect(scene.children).toHaveLength(0);
     expect(body.parent).toBeNull();

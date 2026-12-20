@@ -30,7 +30,7 @@ Set `PUBLIC_COMPANION=off` and restart the Node app to remove all landing areas 
 
 - Edit stop definitions and short responses in `src/lib/companion/stops.ts`. The log reads only the first already-public result supplied by the page. The longer About story stays in the About editor.
 - Adjust staging and hand targets in `props.ts` and the separate About-only `friend.ts`. The demo uses procedural matte meshes, two-joint arm positioning, and existing GLB clips. The camera uses Interact, Use_Item and Interact with socket markers. The action timeline handles grip and release even across slow frames.
-- Add a `Landing` inside a permitted route and pass a typed stop. On Home, `Host.svelte` enables `connected`. All three props stay anchored to the page while the cowboy moves independently in the clear space to the right. He waits there through long gaps. He starts walking once the previous landing has left the viewport and the next one is visible. Reversing direction changes his destination. Scrolling stays native.
+- Add a `Landing` inside a permitted route and pass a typed stop. On Home, `Host.svelte` enables `connected`. The cowboy and all three props scroll with the document. If you scroll past him, he walks in from the edge he left once scrolling settles. He heads for a fully visible station. If none fits, he waits in the nearest right-hand corner, clear of photos and captions.
 
 ## Replace the demo
 
@@ -44,7 +44,7 @@ The code license needs an owner decision before publication. Deployment and npm 
 
 ## Cowboy walk
 
-Watch the trip on [desktop](companion-review/cowboy-walk.webm) or [mobile](companion-review/cowboy-walk-mobile.webm). Both recordings show the cowboy moving from the fence to the camera, walking down alongside the photos to the laptop and walking back up to the camera. The outfit is built in `src/lib/companion/characters/cowboy.ts` after loading the original pinned model. The hat follows the head joint and the buckle follows the spine.
+Watch the trip on [desktop](companion-review/cowboy-walk.webm) or [mobile](companion-review/cowboy-walk-mobile.webm). Both recordings show the cowboy moving from the fence to the camera, walking down alongside the photos to the laptop and walking back up to the camera. The mobile recording also shows both waiting corners. The outfit is built in `src/lib/companion/characters/cowboy.ts` after loading the original pinned model. The hat follows the head joint and the buckle follows the spine.
 
 ## Earlier review results before the cowboy update
 

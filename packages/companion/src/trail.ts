@@ -33,91 +33,100 @@ export function createTrail(
   }
 
   let local: ReturnType<typeof arrive> | undefined;
-  let destination: number | undefined;
-  let leaving = false;
-  let travelling = false;
-  let resting = false;
+  let dock: number | undefined;
+  // The walker's vertical position belongs to the document, even while he
+  // is walking or waiting in a corner. Only projection uses viewport pixels.
+  let pageY: number | undefined;
   let x = 0;
-  let y = 0;
+  let parked = false;
 
   function update(dt: number, path: PathLayout) {
-    const { index, height, centers, viewport } = path;
+    const { index, height, centers, viewport, scroll, settled } = path;
     const width = view.right * 2;
     const origin = width - height * 0.84;
     const lane = width - height * 0.34;
-    const end = origin + waiting[index].x * view.zoom;
-    const inset = Math.min(height / 2, viewport / 2);
-    // At the outside ends of the path the actor can leave with his prop.
-    const top = index === centers.length - 1 ? -Infinity : inset;
-    const bottom = index === 0 ? Infinity : viewport - inset;
-    const goal = Math.max(top, Math.min(bottom, centers[index]));
-    const clipped = Math.abs(centers[index] - goal);
-    const visible = centers[index] > -height / 2 && centers[index] < viewport + height / 2;
+    const inset = height / 2;
     stations.forEach((group, i) => place(group, origin, centers[i]));
 
-    // Selection changes only after the previous stop is out of view. Keep
-    // the last rendered coordinates, even on a jump or mid-walk reversal.
-    if (destination === undefined) {
-      destination = index;
-      body.position.copy(waiting[index]);
-      body.rotation.y = stops[index].yaw ?? -0.4;
-    } else if (destination !== index) {
-      destination = index;
-      leaving = Math.abs(x - lane) > 1;
-      travelling = true;
+    if (pageY === undefined) {
+      // Direct entry starts at the visible station. In a gap, approach
+      // from the closest end of the path instead of appearing in a corner.
+      if (index !== null) {
+        dock = index;
+        pageY = centers[index] + scroll;
+      } else {
+        const above = centers.filter((y) => y < viewport / 2).at(-1);
+        const below = centers.find((y) => y >= viewport / 2);
+        const fromTop = above !== undefined && (below === undefined || -above <= below - viewport);
+        pageY = scroll + (fromTop ? -inset : viewport + inset);
+        x = lane;
+      }
     }
-    if (local && (travelling || clipped > 1)) {
-      local.leave();
+    if (dock !== undefined && dock !== index) {
+      local?.leave();
       local = undefined;
+      dock = undefined;
     }
 
-    if (travelling && visible) {
-      resting = false;
-      status('walking');
-      // Step clear of the prop first. This also makes a walk visible if a
-      // jump scroll puts both stations at exactly the same screen height.
-      const dy = leaving ? 0 : goal - y;
-      const target = !leaving && clipped <= 1 && Math.abs(dy) < height * 0.22 ? end : lane;
+    if (dock === undefined) {
+      let y = pageY - scroll;
+      const outside = y <= -inset || y >= viewport + inset;
+      const show = () => place(walker, x - body.position.x * view.zoom, y);
+      if (!settled && (outside || index === null)) {
+        // Don't chase the viewport during a fling. Continue scrolling with
+        // the document until we know where the reader has stopped.
+        show();
+        status('arriving');
+        return false;
+      }
+      if (outside) {
+        // Skip only the invisible distance. Always cross the edge on foot.
+        y = y < 0 ? -inset : viewport + inset;
+        x = lane;
+      }
+      const corner = Math.min(inset + 12, viewport / 2);
+      const nearest = y < viewport / 2 ? corner : viewport - corner;
+      const goal = index === null ? nearest : centers[index];
+      const dy = goal - y;
+      const target =
+        index !== null && Math.abs(dy) < height * 0.22
+          ? origin + waiting[index].x * view.zoom
+          : lane;
       const dx = target - x;
       const distance = Math.hypot(dx, dy);
       if (distance > 0.5) {
+        parked = false;
+        status('walking');
         const speed = Math.min(420, actor.speed * view.zoom + distance * 1.8);
         const step = Math.min(1, speed * dt / distance);
         x += dx * step;
         y += dy * step;
+        pageY = y + scroll;
         const turn = Math.atan2(dx, dy) - body.rotation.y;
         body.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * Math.min(1, dt * 12);
         blend('walk');
         mixer.update(dt);
-        place(walker, x - body.position.x * view.zoom, y);
+        show();
         return true;
       }
-      if (leaving) {
-        leaving = false;
-        return true;
+      if (index === null) {
+        if (!parked) {
+          parked = true;
+          blend('idle');
+          body.rotation.y = -0.4;
+          mixer.update(0.18);
+        }
+        show();
+        status('waiting');
+        return false;
       }
-      if (clipped <= 1) travelling = false;
+      dock = index;
     }
 
-    if (clipped > 1) {
-      // Hold the cowboy in view while the station scrolls off the page.
-      // In a long gap he waits here, with no idle render loop or input.
-      const fraction = travelling ? 1 : Math.min(1, clipped / (height * 0.45));
-      x = end + (lane - end) * fraction;
-      if (visible || !travelling) y = goal;
-      place(walker, x - body.position.x * view.zoom, y);
-      if (!resting) {
-        blend('idle');
-        mixer.update(0.18);
-        status('arriving');
-        resting = true;
-      }
-      return false;
-    }
-    resting = false;
-    y = goal;
-    place(walker, origin, y);
-    local ??= arrive(rig, actor, stops[index], stages[index], status, 'connected');
+    parked = false;
+    pageY = centers[dock] + scroll;
+    place(walker, origin, centers[dock]);
+    local ??= arrive(rig, actor, stops[dock], stages[dock], status, 'connected');
     const moving = local.update(dt);
     x = origin + body.position.x * view.zoom;
     return moving;

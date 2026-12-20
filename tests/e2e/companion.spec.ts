@@ -166,7 +166,7 @@ test('walks only after the old station leaves, once per change, in either direct
   await expect(scene(page)).toHaveAttribute('data-phase', 'idle');
 });
 
-test('the cowboy stays on screen between the camera and laptop on a phone', async ({ page }) => {
+test('a fast phone scroll leads to a corner until the next station fits', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 });
   await page.goto('/');
   await idle(page, 'fence');
@@ -176,6 +176,12 @@ test('the cowboy stays on screen between the camera and laptop on a phone', asyn
   await idle(page, 'camera');
   const canvas = page.locator('canvas');
   await canvas.evaluate((n) => (n.dataset.original = 'true'));
+  // If we stop with just the bottom of the camera visible there is no
+  // usable station. He should walk clear of it instead of staying cut off.
+  await page.evaluate(() => scrollBy({ top: 90, behavior: 'instant' }));
+  await expect(camera).toBeInViewport();
+  await expect(scene(page)).toHaveAttribute('data-phase', 'waiting');
+  await expect(scene(page)).not.toHaveAttribute('data-stop');
 
   for (const [name, station] of [['laptop', laptop], ['camera', camera]] as const) {
     const from = await camera.boundingBox();
@@ -184,9 +190,20 @@ test('the cowboy stays on screen between the camera and laptop on a phone', asyn
     await page.evaluate((top) => scrollBy({ top, behavior: 'instant' }), gap);
     await expect(camera).not.toBeInViewport();
     await expect(laptop).not.toBeInViewport();
-    await expect(scene(page)).toHaveAttribute('data-phase', 'arriving');
+    await expect(scene(page)).toHaveAttribute('data-phase', 'walking');
+    await expect(scene(page)).toHaveAttribute('data-phase', 'waiting');
+    await expect(scene(page)).not.toHaveAttribute('data-stop');
     await expect(canvas).toBeInViewport({ ratio: 0.99 });
     await expect(page.locator('.trigger')).toBeHidden();
+    // A partly visible prop must not pull him out of the corner.
+    await station.evaluate((n, down) => {
+      const { top, height } = n.getBoundingClientRect();
+      scrollBy({ top: top - (down ? innerHeight - height / 2 : -height / 2), behavior: 'instant' });
+    }, name === 'laptop');
+    await expect(station).toBeInViewport();
+    await expect(station).not.toBeInViewport({ ratio: 1 });
+    await expect(scene(page)).toHaveAttribute('data-phase', 'waiting');
+    await expect(scene(page)).not.toHaveAttribute('data-stop');
     await station.evaluate((n) => n.scrollIntoView({ block: 'center', behavior: 'instant' }));
     await expect(scene(page)).toHaveAttribute('data-phase', 'walking');
     await expect(canvas).toHaveAttribute('data-original', 'true');

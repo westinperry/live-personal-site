@@ -77,6 +77,7 @@
     let frame = 0;
     let timer = 0;
     let pending: Stop | undefined;
+    let lastScroll = scrollY;
     function read(settled = false) {
       frame = 0;
       const spots = entries
@@ -86,32 +87,45 @@
         })
         .filter((s) => s.width && s.height);
       const previous = spots.find((s) => s.stop === active);
-      const next = destination(
-        spots,
-        innerHeight,
-        scrollY + innerHeight >= document.documentElement.scrollHeight - 2,
-        previous
-      );
+      const end = scrollY + innerHeight >= document.documentElement.scrollHeight - 2;
       if (connect && spots.length === stops.length) {
-        const between = spots[0].top < 0 && spots[spots.length - 1].bottom > innerHeight;
-        const station = next ?? (between ? previous ?? spots.find((s) => s.top > 0) : undefined);
-        if (station) {
-          path = {
-            stops,
-            centers: spots.map((s) => s.top + s.height / 2),
-            index: spots.indexOf(station),
-            height: station.height,
-            viewport: innerHeight
-          };
-          walk = false;
-          active = station.stop;
-          lastStation = station.key;
-          position = style(station) +
-            `;--track-top:${-station.top}px;--track-height:${innerHeight}px`;
-          return;
+        if (lastScroll !== scrollY) {
+          lastScroll = scrollY;
+          clearTimeout(timer);
+          timer = window.setTimeout(() => {
+            timer = 0;
+            read();
+          }, 120);
         }
-        path = undefined;
+        // A docked actor leaves with his prop. A new destination must fit
+        // entirely on screen, even when several stations are partly visible.
+        const docked = phase === 'idle' || phase === 'acting';
+        // Scroll offsets can round to a device pixel at scrollIntoView boundaries.
+        const tolerance = 0.5 / devicePixelRatio;
+        const full = spots.filter((s) => s.top >= -tolerance && s.bottom <= innerHeight + tolerance);
+        const keep = docked && previous && previous.bottom > 0 && previous.top < innerHeight;
+        const station = keep && (timer || full.length)
+          ? previous
+          : destination(full, innerHeight, end, previous);
+        const column = station ?? spots[0];
+        path = {
+          stops,
+          centers: spots.map((s) => s.top + s.height / 2),
+          index: station ? spots.indexOf(station) : null,
+          height: column.height,
+          viewport: innerHeight,
+          scroll: scrollY,
+          settled: !timer
+        };
+        walk = false;
+        active = station?.stop;
+        if (station) lastStation = station.key;
+        position = style(column) +
+          `;--track-top:${-column.top}px;--track-height:${innerHeight}px`;
+        return;
       }
+      path = undefined;
+      const next = destination(spots, innerHeight, end, previous);
       if (next && next === previous) {
         position = style(next);
         return;
@@ -169,14 +183,14 @@
   });
 
   $effect(() => {
-    if (current && !still && !Scene)
+    if ((current || linked) && !still && !Scene)
       import('./Scene.svelte').then((m) => (Scene = m.default)).catch(() => (failed = true));
   });
   $effect(() => {
     const stop = current;
     const disabled = still;
     if (disabled) walk = false;
-    if (!linked || !stop) {
+    if (!linked) {
       ready = false;
       phase = stop ? (disabled ? 'idle' : 'arriving') : 'suspended';
     }
@@ -225,7 +239,7 @@
   class:linked
   class:connected={connectedLayout}
   style={position}
-  hidden={!active || suspended}
+  hidden={(!active && !linked) || suspended}
   data-stop={current?.id}
   data-phase={still ? 'still' : linked && !ready ? 'arriving' : dialogue && phase === 'idle' ? 'talking' : phase}
 >
@@ -242,7 +256,7 @@
               {path}
               {paused}
               status={(value) => {
-                if (value === 'walking' || value === 'arriving') {
+                if (value === 'walking' || value === 'arriving' || value === 'waiting') {
                   menu = false;
                   dialogue = '';
                 }
@@ -254,7 +268,7 @@
           </div>
         </svelte:boundary>
       {/if}
-      {#if still || (!ready && !walk)}
+      {#if current && (still || (!ready && !walk))}
         <img src={actor.art} alt={actor.alt} />
       {/if}
       {#if current?.direct}
@@ -352,7 +366,8 @@
     left: 0;
     right: auto;
   }
-  .linked:is([data-phase='walking'], [data-phase='arriving']) :is(.panel, .prop, .trigger),
+  .linked:not([data-stop]) :is(.panel, .prop, .trigger, .preference),
+  .linked:is([data-phase='walking'], [data-phase='arriving'], [data-phase='waiting']) :is(.panel, .prop, .trigger),
   .companion[data-phase='walking'] .trigger {
     visibility: hidden;
   }

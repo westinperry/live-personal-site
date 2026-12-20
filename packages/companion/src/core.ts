@@ -32,7 +32,7 @@ export interface Choice {
   steps?: Step[];
   fallback?: string;
 }
-export type Phase = 'arriving' | 'walking' | 'idle' | 'acting' | 'talking' | 'suspended';
+export type Phase = 'arriving' | 'walking' | 'waiting' | 'idle' | 'acting' | 'talking' | 'suspended';
 
 export function supported(actor: Character, choice: Choice) {
   return (
