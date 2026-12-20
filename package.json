@@ -18,13 +18,11 @@
     "db:migrate": "tsx scripts/migrate.ts",
     "db:seed": "tsx scripts/seed.ts",
     "admin:create": "tsx scripts/admin-create.ts",
-    "firebase:check": "tsx scripts/firebase-check.ts",
-    "football:check": "tsx scripts/football-check.ts"
+    "firebase:check": "tsx scripts/firebase-check.ts"
   },
   "dependencies": {
     "@sveltejs/adapter-node": "5.5.7",
     "@sveltejs/kit": "2.70.3",
-    "csv-parse": "^6.2.1",
     "dotenv": "^17.2.2",
     "firebase": "^12.19.0",
     "firebase-admin": "^14.5.0",

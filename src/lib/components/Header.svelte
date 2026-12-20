@@ -15,7 +15,6 @@
       <summary class:active={page.url.pathname.startsWith('/tools/')}>Tools</summary>
       <div class="tools-links">
         <a href="/tools/budget" aria-current={page.url.pathname==='/tools/budget'?'page':undefined} onclick={()=>{if (toolsMenu) toolsMenu.open=false;open=false}}>Budget</a>
-        <a href="/tools/football" aria-current={page.url.pathname.startsWith('/tools/football')?'page':undefined} onclick={()=>{if (toolsMenu) toolsMenu.open=false;open=false}}>Football</a>
       </div>
     </details>
     {#if signedIn}

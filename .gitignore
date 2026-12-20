@@ -14,12 +14,9 @@ coverage/
 # Firebase service account private keys
 *-firebase-adminsdk-*.json
 
-# Service credentials and football generated files
+# Service credentials
 personal-website-*-*.json
 **/service-account*.json
 **/.venv/
 **/__pycache__/
 **/.pytest_cache/
-services/football/data/
-services/football/raw/
-services/football/.env

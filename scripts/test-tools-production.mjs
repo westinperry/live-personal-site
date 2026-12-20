@@ -6,11 +6,11 @@ const origin = `http://127.0.0.1:${port}`;
 try {
   let ready = false;
   for (let i = 0; i < 50; i++) {
-    try { await fetch(origin + '/tools/football', { redirect: 'manual' }); ready = true; break; }
+    try { await fetch(origin + '/tools/budget', { redirect: 'manual' }); ready = true; break; }
     catch { await new Promise(resolve => setTimeout(resolve, 100)); }
   }
   assert.ok(ready, 'Production server must start');
-  for (const path of ['/tools', '/tools/budget', '/tools/football', '/tools/football/fantasy', '/tools/football/replay', '/tools/football/bets', '/tools/football/query', '/tools/football/settings', '/%74ools/football', '/tools/football/__data.json']) {
+  for (const path of ['/tools', '/tools/budget', '/tools/budget?month=2025-04', '/%74ools/budget', '/tools/budget/__data.json']) {
     const response = await fetch(origin + path, { redirect: 'manual' });
     // SvelteKit serializes a redirect into its data-request protocol.
     if (path.endsWith('__data.json')) {
@@ -21,7 +21,7 @@ try {
     }
     assert.equal(response.headers.get('cache-control'), 'private, no-store');
   }
-  for (const path of ['/tools/football/api/catalog', '/%74ools/football/api/catalog']) {
+  for (const path of ['/tools/budget/api/catalog', '/%74ools/budget/api/catalog']) {
     const response = await fetch(origin + path);
     assert.equal(response.status, 401);
     assert.deepEqual(await response.json(), { error: 'Sign in to continue' });
