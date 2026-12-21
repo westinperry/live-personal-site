@@ -89,7 +89,8 @@
       walk = false;
     }
     entry = undefined;
-    const connect = connectedLayout && entries.length > 1;
+    const single = entries.length === 1 && !hidden && !still;
+    const connect = single || (connectedLayout && entries.length > 1);
     const stops = entries.map((entry) => entry.stop);
     if (!connect) path = undefined;
     if (suspended || !entries.length) {
@@ -105,7 +106,7 @@
       if (!entry) {
         if (lastPage === page) return;
         lastPage = page;
-        if (pageEntry !== 'walk-in' || still || hidden || !active) return;
+        if (pageEntry !== 'walk-in' || still || hidden || (!active && !connect)) return;
       }
       entry = {
         page,
@@ -113,7 +114,7 @@
         left: column.left,
         top: column.top,
         // Standalone art occupies 55% of the landing with a 150% canvas.
-        width: connect ? column.width : column.width * 0.55 * 1.5,
+        width: single ? innerWidth : connect ? column.width : column.width * 0.55 * 1.5,
         height: connect ? innerHeight : column.height,
         viewportWidth: innerWidth,
         viewportHeight: innerHeight
@@ -147,11 +148,14 @@
         const column = station ?? spots[0];
         path = {
           stops,
+          single: single ? { left: column.left, width: column.width } : undefined,
           centers: spots.map((s) => s.top + s.height / 2),
           index: station ? spots.indexOf(station) : null,
           height: column.height,
           viewport: innerHeight,
-          scroll: scrollY,
+          // A single landing moves with the page, but its walker travels
+          // between the landing and the corner in viewport coordinates.
+          scroll: single ? 0 : scrollY,
           settled: !timer
         };
         walk = false;
@@ -290,6 +294,7 @@
 <div
   class="companion"
   class:linked
+  class:single={!!path?.single}
   class:connected={connectedLayout}
   style={position}
   hidden={(!active && !linked) || suspended}
@@ -305,9 +310,9 @@
             aria-hidden="true"
             style:visibility={ready ? 'visible' : 'hidden'}
             style:position={entry ? 'absolute' : undefined}
-            style:left={entry ? -entry.left + 'px' : undefined}
+            style:left={path?.single ? -path.single.left + 'px' : entry ? -entry.left + 'px' : undefined}
             style:top={entry ? -entry.top + 'px' : undefined}
-            style:width={entry ? entry.viewportWidth + 'px' : undefined}
+            style:width={path?.single ? '100vw' : entry ? entry.viewportWidth + 'px' : undefined}
             style:height={entry ? entry.viewportHeight + 'px' : undefined}
           >
             <Scene
@@ -418,18 +423,18 @@
     left: 35%;
     width: 55%;
   }
-  .linked .prop {
+  .linked:not(.single) .prop {
     left: 43%;
     width: 21%;
   }
-  .linked .trigger {
+  .linked:not(.single) .trigger {
     left: 32%;
   }
-  .linked .panel {
+  .linked:not(.single) .panel {
     left: 0;
     right: 68%;
   }
-  .linked .preference {
+  .linked:not(.single) .preference {
     left: 0;
     right: auto;
   }

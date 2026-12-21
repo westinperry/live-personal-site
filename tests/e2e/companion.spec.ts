@@ -6,7 +6,8 @@ const model = hasBeach ? 'Beach.bin' : 'Rogue.glb';
 const scene = (page: Page) => page.locator('.companion');
 async function idle(page: Page, stop: string) {
   await expect(scene(page)).toHaveAttribute('data-stop', stop);
-  await expect(scene(page)).toHaveAttribute('data-phase', 'idle', { timeout: 10000 });
+  // At a steady walk, a full phone viewport can take over 16 seconds.
+  await expect(scene(page)).toHaveAttribute('data-phase', 'idle', { timeout: 25000 });
   await expect(page.locator('canvas')).toHaveCount(1);
 }
 async function choose(page: Page, name: string) {
@@ -43,8 +44,50 @@ test('scrolling mid-entrance redirects the same walk to the camera', async ({ pa
   await expect(scene(page)).not.toHaveAttribute('data-entry');
 });
 
-test('one actor across navigation, interrupted actions and viewer suspension', async ({ page }) => {
+test('a lone station keeps one walker through loading, scrolling and a corner wait', async ({ page }) => {
   test.setTimeout(60000);
+  await page.setViewportSize({ width: 480, height: 640 });
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  await page.route('**/' + model, async (route) => {
+    await gate;
+    await route.continue();
+  });
+  const loading = page.waitForRequest('**/' + model);
+  await page.goto('/log');
+  await loading;
+  await page.addStyleTag({ content: 'body { min-height: 250vh }' });
+  const host = scene(page);
+  const canvas = host.locator('canvas');
+  const scroll = async (top: number) => {
+    await page.evaluate((top) => scrollTo({ top, behavior: 'instant' }), top);
+    if (top) await expect(host).not.toHaveAttribute('data-stop');
+    else await expect(host).toHaveAttribute('data-stop', 'laptop');
+  };
+  await canvas.evaluate((el) => (el.dataset.original = 'yes'));
+  try {
+    await scroll(800);
+    await scroll(0);
+    await scroll(800);
+  } finally {
+    release();
+  }
+  await expect(canvas).toBeVisible();
+  await expect(host).toHaveAttribute('data-entry', 'bottom-right');
+  await scroll(0);
+  await expect(host).toHaveAttribute('data-phase', 'walking');
+  await scroll(800);
+  await expect(host).toHaveAttribute('data-phase', 'waiting', { timeout: 15000 });
+  await expect(host).not.toHaveAttribute('data-entry');
+  await scroll(0);
+  await expect(host).toHaveAttribute('data-phase', 'walking');
+  await expect(host).not.toHaveAttribute('data-entry');
+  await idle(page, 'laptop');
+  await expect(canvas).toHaveAttribute('data-original', 'yes');
+});
+
+test('one actor across navigation, interrupted actions and viewer suspension', async ({ page }) => {
+  test.setTimeout(120000);
   const requests: string[] = [];
   page.on('request', (r) => requests.push(r.url()));
   await page.goto('/');
@@ -178,6 +221,7 @@ test('leaving About during its delayed module load never revives that scene', as
 });
 
 test('walks away from a partially clipped station in either scroll direction', async ({ page }) => {
+  test.setTimeout(90000);
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.goto('/');
   await idle(page, 'fence');
@@ -209,6 +253,7 @@ test('walks away from a partially clipped station in either scroll direction', a
 });
 
 test('a fast phone scroll leads to a corner until the next station fits', async ({ page }) => {
+  test.setTimeout(90000);
   await page.setViewportSize({ width: 360, height: 740 });
   await page.goto('/');
   await idle(page, 'fence');

@@ -5,7 +5,10 @@ export const beach: Character = {
   scale: 0.59,
   floor: 0,
   yaw: 0,
-  speed: 1.64,
+  // FBX forward travel × armature scale × model scale / clip duration.
+  speed: (0.715653 * 4 * 0.59) / 1.033333,
+  walkSpeedMultiplier: 0.63,
+  verticalSpeedMultiplier: 0.7,
   art: '/companion/beach.png',
   alt: 'A beachgoer in sunglasses, an orange floral shirt, shorts and sandals.',
   // The prop routines animate the arms over the breathing pose.

@@ -9,6 +9,8 @@ export interface Character {
   floor: number;
   yaw: number;
   speed: number;
+  walkSpeedMultiplier?: number;
+  verticalSpeedMultiplier?: number;
   walkRate?: number;
   art: string;
   alt: string;

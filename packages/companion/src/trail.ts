@@ -34,16 +34,16 @@ export function createTrail(
 
   let local: ReturnType<typeof arrive> | undefined;
   let dock: number | undefined;
-  // The walker's vertical position belongs to the document, even while he
-  // is walking or waiting in a corner. Only projection uses viewport pixels.
+  // Shared paths scroll with the document. A lone station uses a viewport path.
   let pageY: number | undefined;
   let x = 0;
   let parked = false;
 
-  function layout({ height, centers }: PathLayout) {
+  function layout({ height, centers, single }: PathLayout, currentX = x) {
     const width = view.right * 2;
-    const origin = width - height * 0.84;
-    const lane = width - height * 0.34;
+    const origin = single ? single.left + single.width * 0.275 : width - height * 0.84;
+    const margin = height * 0.34;
+    const lane = single && currentX < width / 2 ? margin : width - margin;
     stations.forEach((group, i) => place(group, origin, centers[i]));
     return { origin, lane, inset: height / 2 };
   }
@@ -51,9 +51,9 @@ export function createTrail(
   // Position the props and prepare document coordinates for the handoff.
   // Only start the station's local animation once the walk actually ends.
   const cornerPose = { position: new Vector3(), yaw: -0.4 };
-  function entryTarget(path: PathLayout, fromTop: boolean) {
+  function entryTarget(path: PathLayout, fromTop: boolean, currentX?: number) {
     const { index, centers, viewport, scroll } = path;
-    const { origin, lane, inset } = layout(path);
+    const { origin, lane, inset } = layout(path, currentX);
     dock = index ?? undefined;
     if (index === null) {
       const corner = Math.min(inset + 12, viewport / 2);
@@ -97,7 +97,7 @@ export function createTrail(
       let y = pageY - scroll;
       const outside = y <= -inset || y >= viewport + inset;
       const show = () => place(walker, x - body.position.x * view.zoom, y);
-      if (!settled && (outside || index === null)) {
+      if (!path.single && !settled && (outside || index === null)) {
         // Don't chase the viewport during a fling. Continue scrolling with
         // the document until we know where the reader has stopped.
         show();
@@ -114,15 +114,16 @@ export function createTrail(
       const goal = index === null ? nearest : centers[index];
       const dy = goal - y;
       const target =
-        index !== null && Math.abs(dy) < height * 0.22
+        index !== null && (path.single || Math.abs(dy) < height * 0.22)
           ? origin + waiting[index].x * view.zoom
           : lane;
       const dx = target - x;
-      const distance = Math.hypot(dx, dy);
+      const distance = Math.hypot(dx, dy / (actor.verticalSpeedMultiplier ?? 1));
       if (distance > 0.5) {
         parked = false;
         status('walking');
-        const speed = Math.min(420, actor.speed * view.zoom + distance * 1.8);
+        dt *= actor.walkSpeedMultiplier ?? 1;
+        const speed = actor.speed * view.zoom;
         const step = Math.min(1, speed * dt / distance);
         x += dx * step;
         y += dy * step;
@@ -130,7 +131,8 @@ export function createTrail(
         const turn = Math.atan2(dx, dy) - body.rotation.y;
         body.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * Math.min(1, dt * 12);
         blend('walk');
-        mixer.update(dt);
+        // Only the step counts toward the stride, even when the page moves.
+        mixer.update((distance * step) / (view.zoom * actor.speed));
         show();
         return true;
       }
@@ -139,10 +141,10 @@ export function createTrail(
           parked = true;
           blend('idle');
           body.rotation.y = -0.4;
-          mixer.update(0.18);
         }
-        show();
         status('waiting');
+        mixer.update(dt);
+        show();
         return false;
       }
       dock = index;

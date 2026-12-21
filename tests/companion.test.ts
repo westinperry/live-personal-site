@@ -8,6 +8,7 @@ import { camera, fence, friend, laptop } from '../src/lib/companion/stops';
 import { camera as buildCamera } from '../src/lib/companion/props';
 import { arrive } from '../packages/companion/src/renderer';
 import type { PathLayout } from '../packages/companion/src/anchors';
+import { idleGaze } from '../packages/companion/src/gaze';
 import { walkIn } from '../packages/companion/src/entrance';
 import { createTrail } from '../packages/companion/src/trail';
 import { AnimationMixer, Group, OrthographicCamera, Scene, Vector3 } from 'three';
@@ -15,6 +16,56 @@ import { AnimationMixer, Group, OrthographicCamera, Scene, Vector3 } from 'three
 const picture = camera.actions[0];
 
 describe('companion', () => {
+  it('eases the idle gaze toward the camera without changing the underlying pose', () => {
+    const view = new OrthographicCamera();
+    view.position.set(0, 3.87, 10);
+    view.lookAt(0, 1.19, 0);
+    const body = new Group();
+    const neck = new Group();
+    const head = new Group();
+    body.add(neck);
+    neck.add(head);
+    body.rotation.y = -1.2;
+    const gaze = idleGaze({ neck, head }, view, undefined, () => 0)!;
+    const target = view.getWorldDirection(new Vector3()).negate();
+    const angle = () => head.getWorldDirection(new Vector3()).angleTo(target);
+    const start = angle();
+    expect(gaze.update(1.75, true)).toBe(false);
+    expect(angle()).toBeCloseTo(start);
+    expect(gaze.update(0.25, true)).toBe(true);
+    expect(angle()).toBeLessThan(start);
+    expect(angle()).toBeGreaterThan(0.2);
+    gaze.restore();
+    expect(angle()).toBeCloseTo(start);
+    expect(gaze.update(0.25, true)).toBe(false);
+    expect(angle()).toBeCloseTo(0);
+    gaze.restore();
+    expect(gaze.update(0.2, false)).toBe(false);
+    expect(angle()).toBeCloseTo(start);
+    expect(idleGaze({}, view)).toBeUndefined();
+  });
+  it('samples the mouse once per glance and naturally looks away again', () => {
+    const view = new OrthographicCamera(-5, 5, 4, -4);
+    const neck = new Group();
+    const head = new Group();
+    new Group().add(neck);
+    neck.add(head);
+    const mouse = vi.fn(() => ({ x: -0.9, y: 0.5 }));
+    const gaze = idleGaze({ neck, head }, view, mouse, () => 0)!;
+    const tick = (frames: number) => {
+      for (let i = 0; i < frames; i++) {
+        gaze.restore();
+        gaze.update(0.05, true);
+      }
+      return head.getWorldDirection(new Vector3());
+    };
+    expect(tick(30).x).toBeCloseTo(0);
+    const look = tick(25);
+    expect(look.x).toBeLessThan(-0.3);
+    expect(look.y).toBeGreaterThan(0);
+    expect(tick(35).x).toBeCloseTo(0);
+    expect(mouse).toHaveBeenCalledTimes(1);
+  });
   it('breaks ties in document order and reaches short final sections', () => {
     const first = { top: 220, bottom: 340 };
     const last = { top: 540, bottom: 650 };
@@ -52,7 +103,7 @@ describe('companion', () => {
     'enters from the %s viewport corner and restores the original pose',
     (corner) => {
       const view = new OrthographicCamera(-150, 150, 80, -80);
-      view.position.set(0, 3.15, 10);
+      view.position.set(0, 3.87, 10);
       view.lookAt(0, 1.19, 0);
       view.zoom = 50;
       view.updateMatrixWorld();
@@ -69,16 +120,16 @@ describe('companion', () => {
       const end = body.position.clone();
       const blend = vi.fn();
       const rig = { body, mixer: new AnimationMixer(body), blend, sockets: {}, joints: {} };
-      const walk = walkIn(rig, view, entry);
+      const walk = walkIn(rig, view, entry, rogue.speed);
       expect(blend).toHaveBeenCalledWith('walk');
       expect(walk.update(0)).toBe(true);
       const start = body.getWorldPosition(new Vector3()).project(view);
       expect(corner.endsWith('left') ? start.x : -start.x).toBeLessThan(-1);
       expect(corner.startsWith('top') ? start.y : -start.y).toBeGreaterThan(0.55);
-      expect(walk.update(0.4)).toBe(true);
+      expect(walk.update(2)).toBe(true);
       const middle = body.getWorldPosition(new Vector3()).project(view);
       expect(Math.abs(middle.x)).toBeLessThan(1);
-      expect(walk.update(3)).toBe(false);
+      expect(walk.update(25)).toBe(false);
       expect(body.position).toEqual(end);
       expect(body.rotation.y).toBe(-0.8);
       expect(blend).toHaveBeenLastCalledWith('idle');
@@ -86,7 +137,7 @@ describe('companion', () => {
   );
   it('keeps a continuous stride when scrolling moves and replaces the entrance target', () => {
     const view = new OrthographicCamera(-180, 180, 400, -400);
-    view.position.set(0, 3.15, 10);
+    view.position.set(0, 3.87, 10);
     view.lookAt(0, 1.19, 0);
     view.zoom = 50;
     view.updateMatrixWorld();
@@ -104,31 +155,59 @@ describe('companion', () => {
     const path: PathLayout = {
       stops, centers: [700, 1800], viewport: 800, height: 150, index: 0, scroll: 0, settled: true
     };
-    const walk = walkIn(rig, view, entry);
+    const walk = walkIn(rig, view, entry, rogue.speed);
     const screen = () => {
       const p = body.getWorldPosition(new Vector3()).project(view);
       return [(p.x + 1) * 640, (1 - p.y) * 400];
     };
     const step = (dt: number) => walk.update(dt, entry, trail.entryTarget(path, walk.point.y < 400));
-    expect(step(0.35)).toBe(true);
+    expect(step(1.8)).toBe(true);
     for (const [scroll, index] of [[300, 0], [900, null], [1600, 1]] as const) {
       const [x, y] = screen();
+      const before = rig.mixer.time;
       path.scroll = scroll;
       path.index = index;
       path.centers = [700 - scroll, 1800 - scroll];
       expect(step(1 / 60)).toBe(true);
       const [nextX, nextY] = screen();
       const stride = Math.hypot(nextX - x, nextY - y);
+      expect((rig.mixer.time - before) * rogue.speed * view.zoom).toBeCloseTo(stride);
       expect(stride).toBeGreaterThan(0);
-      expect(stride).toBeLessThanOrEqual(420 / 60 + 1e-6);
+      expect(stride).toBeCloseTo(rogue.speed * view.zoom / 60, 6);
       expect(Math.sign(nextY - y)).toBe(index === null ? 1 : -1);
     }
     expect(status).not.toHaveBeenCalled();
-    expect(step(3)).toBe(false);
+    expect(step(15)).toBe(false);
     const landed = screen();
     trail.update(0, path);
     expect(screen()).toEqual(landed);
     expect(status).toHaveBeenCalledWith('idle');
+    trail.destroy();
+  });
+  it('shortens vertical travel without changing stride cadence', () => {
+    const body = new Group();
+    const rig = { body, mixer: new AnimationMixer(body), blend: vi.fn(), sockets: {}, joints: {} };
+    const view = new OrthographicCamera(-180, 180, 400, -400);
+    view.zoom = 50;
+    const stops = [camera, laptop()];
+    const actor = { ...beach, walkSpeedMultiplier: 0.5, verticalSpeedMultiplier: 0.7 };
+    const stages = stops.map(() => ({ root: new Group() }));
+    const trail = createTrail(new Scene(), view, rig, actor, stops, stages, vi.fn());
+    const path = {
+      stops, centers: [100, 680], viewport: 800, height: 150, index: 0, scroll: 0, settled: true
+    };
+    trail.update(0, path);
+    path.index = 1;
+    const position = () => body.getWorldPosition(new Vector3());
+    for (let i = 0; i < 850; i++) {
+      const before = position();
+      const time = rig.mixer.time;
+      trail.update(1 / 60, path);
+      const delta = position().sub(before);
+      const distance = Math.hypot(delta.x, delta.y / actor.verticalSpeedMultiplier);
+      expect(distance).toBeCloseTo(actor.speed * actor.walkSpeedMultiplier / 60, 6);
+      expect((rig.mixer.time - time) * beach.speed).toBeCloseTo(distance, 6);
+    }
     trail.destroy();
   });
   it('scrolls with the document, enters from either edge and walks to a station or corner', () => {
@@ -155,7 +234,7 @@ describe('companion', () => {
       step();
     };
     const rest = () => {
-      for (let i = 0; i < 240; i++) if (!step()) return;
+      for (let i = 0; i < 720; i++) if (!step()) return;
       throw Error('expected on-demand rendering to stop');
     };
     step();
@@ -169,7 +248,7 @@ describe('companion', () => {
     expect(blend).toHaveBeenLastCalledWith('walk');
     expect(y()).toBeLessThan(0);
     const desk = stages[1].root.getWorldPosition(new Vector3());
-    for (let i = 0; i < 24; i++) step();
+    for (let i = 0; i < 90; i++) step();
     expect(y()).toBeGreaterThan(0);
     expect(y()).toBeLessThan(200);
     expect(stages[1].root.getWorldPosition(new Vector3())).toEqual(desk);
@@ -197,7 +276,7 @@ describe('companion', () => {
     expect(status).toHaveBeenLastCalledWith('waiting');
     expect(trail.action(picture)).toBe(false);
     scroll(900, 1);
-    for (let i = 0; i < 35; i++) step();
+    for (let i = 0; i < 120; i++) step();
     const before = y();
     scroll(940, 1, false);
     expect(Math.abs(y() - (before - 40))).toBeLessThan(8);

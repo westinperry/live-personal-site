@@ -224,9 +224,11 @@ export function arrive(
   }
   function update(dt: number) {
     if (walking) {
-      body.position.x = Math.max(waiting.x, body.position.x - dt * actor.speed);
+      dt *= actor.walkSpeedMultiplier ?? 1;
+      const before = body.position.x;
+      body.position.x = Math.max(waiting.x, before - dt * actor.speed);
       body.rotation.y = yaw + (-Math.PI / 2 - yaw) * Math.min(1, (body.position.x - waiting.x) / 0.24);
-      mixer.update(dt);
+      mixer.update((before - body.position.x) / actor.speed);
       if (body.position.x === waiting.x) {
         walking = false;
         finish();

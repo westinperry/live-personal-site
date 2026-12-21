@@ -18,7 +18,9 @@ export function walkIn(
   rig: Awaited<ReturnType<typeof loadActor>>,
   view: OrthographicCamera,
   entry: Entrance,
-  resume?: { x: number; y: number }
+  strideSpeed: number,
+  resume?: { x: number; y: number },
+  verticalSpeedMultiplier = 1
 ) {
   const { body, mixer, blend } = rig;
   const { corner, viewportWidth: width, viewportHeight: height } = entry;
@@ -30,7 +32,6 @@ export function walkIn(
   };
   const feet = new Vector3();
   const offset = new Vector3();
-  let speed = 0;
   let heading: number | undefined;
   blend('walk');
 
@@ -43,10 +44,12 @@ export function walkIn(
     const targetY = (1 - feet.y) * layout.viewportHeight / 2;
     const dx = targetX - point.x;
     const dy = targetY - point.y;
-    const distance = Math.hypot(dx, dy);
-    if (!speed) speed = distance / Math.min(2.6, Math.max(0.85, distance / 420));
-    else speed = Math.max(speed, Math.min(420, distance / 0.85));
+    // A vertical screen pixel takes more of a stride than a horizontal pixel.
+    const distance = Math.hypot(dx, dy / verticalSpeedMultiplier);
+    const speed = strideSpeed * view.zoom;
     const step = speed * dt;
+    // Advance by the actor's own travel, excluding scroll and target motion.
+    mixer.update(Math.min(step, distance) / (view.zoom * strideSpeed));
     if (distance <= step) {
       body.rotation.y = goal.yaw;
       blend('idle');
@@ -65,7 +68,6 @@ export function walkIn(
     const faceProp = Math.max(0, 1 - (distance - step) / (speed * 0.22));
     const yaw = goal.yaw - heading;
     body.rotation.y = heading + Math.atan2(Math.sin(yaw), Math.cos(yaw)) * faceProp;
-    mixer.update(dt);
     return true;
   }
   return { update, point, page: entry.page };

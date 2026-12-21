@@ -55,6 +55,8 @@ export type Anchors = ReturnType<typeof createAnchors>;
 export interface PathLayout {
   stops: Stop[];
   centers: number[];
+  /** A lone landing keeps its original horizontal placement on a viewport-sized path. */
+  single?: { left: number; width: number };
   /** No destination until a full landing is available. */
   index: number | null;
   scroll: number;
