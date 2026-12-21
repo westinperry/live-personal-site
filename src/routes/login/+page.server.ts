@@ -1,13 +1,11 @@
-import { toolsDestination } from '$lib/server/auth/tools';
 import { fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { createSession, destroySession } from '$lib/server/auth/session';
 import { clearFailures, loginAllowed, recordFailure } from '$lib/server/auth/throttle';
 import { firebaseAdminCredentialHint } from '$lib/server/auth/firebase';
 
-export const load: PageServerLoad = ({ locals, url }) => {
-  if (locals.user) redirect(303, toolsDestination(url.searchParams.get('next')) ?? (locals.admin ? '/admin' : '/'));
-  return { next: toolsDestination(url.searchParams.get('next')) };
+export const load: PageServerLoad = ({ locals }) => {
+  if (locals.user) redirect(303, locals.admin ? '/admin' : '/');
 };
 
 export const actions: Actions = {
@@ -33,7 +31,7 @@ export const actions: Actions = {
       return fail(400, { loginError: 'Unable to sign in. Please try again.' });
     }
     clearFailures(key);
-    redirect(303, toolsDestination(data.get('next')) ?? (user.isAdmin ? '/admin' : '/'));
+    redirect(303, user.isAdmin ? '/admin' : '/');
   },
   logout: async ({ request, cookies, url }) => {
     if (request.headers.get('origin') !== url.origin) return fail(403, { loginError: 'Sign-out request rejected.' });

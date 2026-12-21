@@ -1,6 +1,6 @@
 # westinperry.com
 
-A server-rendered personal archive built with SvelteKit, Svelte 5, TypeScript, MySQL 8, and the Node adapter. Public pages contain photographs, an archival Log, and a personal About page. Navigation is Photos, Log, About, and a Tools dropdown with authenticated Budget (`/tools/budget`). `/admin` is a server-authenticated editor for all site content.
+A SvelteKit personal site built with Svelte 5, TypeScript, MySQL 8 and the Node adapter. The homepage serves About, and old `/about` links redirect to it. Visitors can sign in at `/login`. The private `/admin` page shows the administrator’s display name. Photos, Log, Tools and the content editor are offline. Existing database records and uploads remain in place.
 
 ## Prerequisites
 
@@ -31,10 +31,11 @@ npm run check
 npm run test
 npm run test:e2e
 npm run build:app
+node scripts/test-routes-production.mjs
 npm run preview
 ```
 
-`npm run build:app` compiles without touching the database. `npm run build` runs pending database migrations and then compiles; use it only when the configured database is the intended target. `npm run preview` runs the adapter-node output from `build/`. Playwright's public tests run without credentials; set `E2E_ADMIN_EMAIL` and `E2E_ADMIN_PASSWORD` to include the protected CRUD/privacy workflow. Install its browser once with `npx playwright install chromium`.
+`npm run build:app` compiles without touching the database. `npm run build` runs pending database migrations and then compiles; use it only when the configured database is the intended target. `npm run preview` runs the adapter-node output from `build/`. Playwright's public tests run without credentials; set `E2E_ADMIN_EMAIL` and `E2E_ADMIN_PASSWORD` to include the admin login and logout test. Install its browser once with `npx playwright install chromium`.
 
 To stop the local database without deleting its volume:
 
@@ -61,33 +62,27 @@ Firebase Authentication handles email/password and Google login. Hostinger conti
 3. The example configuration contains the Web app settings for `personal-website-751b9`. Set `PUBLIC_FIREBASE_API_KEY` and `PUBLIC_FIREBASE_PROJECT_ID` on Hostinger and in your local `.env`. See the mobile sign-in setup below for the same-origin auth handler.
 4. Create a service account key under Project settings > Service accounts. Set its `client_email` and `private_key` as the server-only `FIREBASE_CLIENT_EMAIL` and `FIREBASE_PRIVATE_KEY` environment variables both locally and on Hostinger. This app does not load service-account JSON files. Never commit the key or put it in a `PUBLIC_` variable.
 5. Run `npm run db:migrate` against the intended Hostinger database before starting the updated app.
-6. Create your user in Firebase Authentication > Users, then run `npm run admin:create` with the same Firebase and database environment. Paste the Firebase user's UID when prompted. This explicitly grants editor access in MySQL. Repeat for other trusted administrators.
-7. For Google login, enable Authentication > Sign-in method > Google and choose a project support email. The login page includes a **Sign in with Google** button. For a new Google account, sign in once to create its Firebase user, then copy its UID from Authentication > Users and run `npm run admin:create`. Google users can log in immediately as ordinary users. Run the admin command only for people who should edit content. Allow popups in your browser and authorize the exact hostname you use locally (`localhost` or `127.0.0.1`).
-8. Build and restart the app, then sign in at `/login`. Verify ordinary-user login/logout and admin-only editor/private media access before switching production traffic.
+6. Create your user in Firebase Authentication > Users, then run `npm run admin:create` with the same Firebase and database environment. Paste the Firebase user's UID when prompted. This explicitly grants administrator access in MySQL. Repeat for other trusted administrators.
+7. For Google login, enable Authentication > Sign-in method > Google and choose a project support email. The login page includes a **Sign in with Google** button. For a new Google account, sign in once to create its Firebase user, then copy its UID from Authentication > Users and run `npm run admin:create`. Google users can log in immediately as ordinary users. Run the admin command only for people who need administrator access. Allow popups in your browser and authorize the exact hostname you use locally (`localhost` or `127.0.0.1`).
+8. Build and restart the app, then sign in at `/login`. Verify ordinary-user login/logout and admin-only dashboard and private media access before switching production traffic.
 
-The browser signs in with Firebase using memory-only persistence, sends an ID token to the same-origin SvelteKit login action, and clears its Firebase state. The server checks revocation and recent authentication, creates or updates a MySQL user by verified Firebase UID, and issues a Firebase session cookie. New users default to ordinary users; login never grants admin permissions. Cookies are HttpOnly, SameSite=Lax, Secure in production, and expire after 14 days. MySQL stores only a SHA-256 hash of each session cookie. Requests validate both Firebase revocation status and the local session/user record and current admin flag. Logout deletes the local session, preventing reuse of that cookie. Setting a user's `is_admin` flag to false removes editor access on their next request while preserving their login. Disabling the Firebase user or revoking their refresh tokens also invalidates access.
+The browser signs in with Firebase using memory-only persistence, sends an ID token to the same-origin SvelteKit login action, and clears its Firebase state. The server checks revocation and recent authentication, creates or updates a MySQL user by verified Firebase UID, and issues a Firebase session cookie. New users default to ordinary users; login never grants admin permissions. Cookies are HttpOnly, SameSite=Lax, Secure in production, and expire after 14 days. MySQL stores only a SHA-256 hash of each session cookie. Requests validate both Firebase revocation status and the local session/user record and current admin flag. Logout deletes the local session, preventing reuse of that cookie. Setting a user's `is_admin` flag to false removes administrator access on their next request while preserving their login. Disabling the Firebase user or revoking their refresh tokens also invalidates access.
 
 The session exchange has basic per-process throttling; Firebase handles credential attempts. Keep SvelteKit's default CSRF origin checks enabled. On Hostinger configure `ORIGIN` to the canonical HTTPS site URL so the reverse proxy and login origin checks agree. Firebase outages fail closed for protected requests; public content without an auth cookie does not contact Firebase.
 
 ### Users and administrator permissions
 
-Any valid Firebase user can sign in at `/login`. Google is the primary login option and creates a Firebase account on first use. Expand **See other options** to sign in with email/password or choose **Create an account**. Email signup checks password confirmation, creates the Firebase account, and signs the user in through the same server session flow. Firebase enforces the project password policy. All new users receive ordinary-user permissions. Ordinary users see **Log out** in the header. Administrators also see **Admin** and can open `/admin`.
+Sign in at `/login` through Google or expand **See other options** to use an existing email and password. Google can create a Firebase account on first sign-in. The site has no email signup form. Ordinary users return to About. Administrators go to `/admin`, which shows the Firebase display name, falling back to the account email when the name is missing. The header provides **Log out**.
 
-MySQL `users` stores a unique Firebase UID, email, timestamps, and `is_admin` (false by default). `user_sessions` stores session hashes and expiry. No password hashes are stored. Email is profile data, not an authorization key; matching another user's email never transfers permissions. `npm run admin:create` grants editor access to the specified Firebase UID, creating the local user if needed. Only run it for trusted editors.
+MySQL `users` stores a unique Firebase UID, email, timestamps, and `is_admin` (false by default). `user_sessions` stores session hashes and expiry. No password hashes are stored. Email is profile data, not an authorization key; matching another user's email never transfers permissions. `npm run admin:create` grants administrator access to the specified Firebase UID, creating the local user if needed. Only run it for trusted administrators.
 
-Run `npm run db:migrate` before starting the updated app. Migration `005_user_accounts.sql` renames the account/session tables and preserves existing administrators and sessions. New accounts default to ordinary users. Earlier migrations remain as database history. Signed-out visitors requesting `/admin` go to `/login`; signed-in ordinary users receive HTTP 403. All editor mutations and private media access require admin permission on the server.
+Run `npm run db:migrate` before starting the updated app. Migration `005_user_accounts.sql` renames the account/session tables and preserves existing administrators and sessions. New accounts default to ordinary users. Earlier migrations remain as database history. Signed-out visitors requesting `/admin` go to `/login`; signed-in ordinary users receive HTTP 403. The dashboard has no content editing actions. Private media still requires administrator access.
 
 See [Firebase session cookies](https://firebase.google.com/docs/auth/admin/manage-cookies).
 
-## Photo storage
+## Stored media
 
-The local storage adapter is in [`src/lib/server/storage/index.ts`](src/lib/server/storage/index.ts). Its interface provides `save`, `delete`, `read`, and `getURL`, so an S3-compatible adapter can replace it without changing photo forms or database queries.
-
-Uploads go to `UPLOAD_DIR` (default `./data/uploads`), which is gitignored. `/media/[key]` checks the photo row before reading the object: anonymous requests may fetch only public images, while authenticated admins may preview private ones. Uploads are limited by `MAX_UPLOAD_MB`, accept JPEG, PNG, and WebP, validate extension, declared MIME type, file signature, size, and empty content, and receive random storage names. Original filenames are metadata only. HEIC can be added later at the adapter/validation boundary without adding a fragile native dependency now.
-
-The v1 adapter serves originals. Grids lazy-load images and use stored dimensions when known; heroes load eagerly. A future adapter can make `getURL` variant-aware (for example `getURL(key, { width: 1200 })`) to add generated thumbnails without changing gallery records.
-
-To replace demo photography, sign in at `/admin`, upload your photographs, choose them under Site Settings, then delete the demo records. Deletion removes the database row first and then the object; any storage cleanup failure is logged and reported without resurrecting private metadata.
+The About portrait uses the existing public photo reference in `about_content`. The [storage adapter](src/lib/server/storage/index.ts) reads uploads from `UPLOAD_DIR` (default `./data/uploads`). The gallery and upload forms are offline. Existing public image URLs under `/media/[key]` remain available. Keep the uploads directory and the database together when moving the site.
 
 ## Environment variables
 
@@ -174,8 +169,8 @@ register its handler URI; ordinary HTTP development uses popup sign-in.
 
 ## Retired Tools
 
-Football was removed from the application. Historical migrations 006_football.sql and 007_football_node.sql still create its tables on fresh installs. Existing tables and data remain in place.
+Budget and Football have no active routes. Historical migrations 006_football.sql and 007_football_node.sql still create its tables on fresh installs. Existing tables and data remain in place.
 
 ## Interactive companion
 
-See the [local preview, verification and model replacement guide](docs/companion.md) and [workspace API](packages/companion/README.md). Set `PUBLIC_COMPANION=off` to run the regular archive.
+See the [local preview, verification and model replacement guide](docs/companion.md) and [workspace API](packages/companion/README.md). Set `PUBLIC_COMPANION=off` to hide the companion on About.

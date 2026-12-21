@@ -1,6 +1,6 @@
-# Archive companion review
+# About page companion
 
-The archive uses [AmeerHamza3d’s beach character](https://www.cgtrader.com/free-3d-models/character/man/stylized-beach-male-character-cartoon-boy-rigged-and-animated). [Watch the phone recording](companion-review/beach.webm) to see the entrance, camera pickup and laptop interaction. The [still pose](../static/companion/beach.png) comes from the same rig. The Samoyed is procedural. [Package API](../packages/companion/README.md) · [Model credits](../static/companion/models/CREDITS.md)
+The site uses [AmeerHamza3d’s beach character](https://www.cgtrader.com/free-3d-models/character/man/stylized-beach-male-character-cartoon-boy-rigged-and-animated). [Watch the earlier archive recording](companion-review/beach.webm) to see the entrance, camera pickup and laptop interaction. The [still pose](../static/companion/beach.png) comes from the same rig. The Samoyed is procedural. [Package API](../packages/companion/README.md) · [Model credits](../static/companion/models/CREDITS.md)
 
 ## Prepare the beach character
 
@@ -18,26 +18,25 @@ npm run companion:validate
 npm run check
 npm test
 npm run build:app
-node scripts/test-tools-production.mjs
+node scripts/test-routes-production.mjs
 npm run test:e2e
 npm run companion:pack-test
 npm run companion:preview
 ```
 
-Install Playwright Chromium first if needed. The preview is a separate local Vite app at `http://127.0.0.1:5198`. Switch actor and stop with the selectors. Choose a page entrance mode and corner, then select **Replay entrance**. Check idle and wave here and test walking between stations on the archive. Selecting RobotExpressive at the camera displays the missing clips and uses text. Check the dog on About only. Use `npm run dev` for the archive. Development, tests, checks and the Node build regenerate the package. Rerun `npm run companion:build` after editing the package during development.
+Install Playwright Chromium first if needed. The preview is a separate local Vite app at `http://127.0.0.1:5198`. Switch actor and stop with the selectors. Choose a page entrance mode and corner, then select **Replay entrance**. Use the preview to test the other stations. Selecting RobotExpressive at the camera displays the missing clips and uses text. Check the dog on About only. Use `npm run dev` for the site. Development, tests, checks and the Node build regenerate the package. Rerun `npm run companion:build` after editing the package during development.
 
 ## Configuration and rollback
 
-The existing Hostinger application root, Node adapter and single lockfile remain in place. The normal production build runs migrations. Use `build:app` for build-only verification. Nothing in the companion needs database tables or a service. The historical Football migrations remain unchanged. The local Tools smoke test uses a member fixture for route resolution and real anonymous requests against the built server.
+The existing Hostinger application root, Node adapter and single lockfile remain in place. The normal production build runs migrations. Use `build:app` for build-only verification. Nothing in the companion needs database tables or a service. The historical Football migrations remain unchanged. The route smoke test checks anonymous, member and administrator access in the built app.
 
 Set `PUBLIC_COMPANION=off` and restart the Node app to remove all landing areas and controls. Set it to `still` for illustration and text only. The default is on. Visitors can hide it locally. For an asset rollback, restore the previous manifest import in `src/lib/companion/Host.svelte` and rebuild. Keep the prior versioned GLB until the replacement has passed review.
 
 ## Edit the content
 
-- In `src/lib/companion/Host.svelte`, `pageEntry="walk-in"` and `entryCorner="nearest"` match the package defaults. The actor starts in the corner closest to the first selected station. Scrolling during the entrance redirects the walk from his current position. Use `pageEntry="appear"` to skip the entrance, or choose another corner. The pathname identifies each enabled page. Scrolling between stations and closing the photo viewer keep that identity.
-- Edit stop definitions and short responses in `src/lib/companion/stops.ts`. The log reads only the first already-public result supplied by the page. The longer About story stays in the About editor.
-- Adjust staging and hand targets in `props.ts` and the separate About-only `friend.ts`. The beach character uses the talking clip for the greeting. The camera, typing, juggling and petting routines use the breathing pose with arm positioning and torso movement. The action timeline handles grip and release even across slow frames.
-- Add a `Landing` inside a permitted route and pass a typed stop. On Home, `Host.svelte` enables `connected`. The character and all three props scroll with the document. If you scroll past him, he walks in from the edge he left once scrolling settles. He heads for a fully visible station. If none fits, he waits in the nearest right-hand corner, clear of photos and captions.
+- The homepage mounts the companion with one Samoyed station. The host in `src/lib/companion/Host.svelte` uses the package defaults of `pageEntry="walk-in"` and `entryCorner="nearest"`. The character walks toward the visible station and waits in a nearby corner when it scrolls out of view.
+- Edit the Samoyed responses in `src/lib/companion/stops.ts` and the dog animation in `src/lib/companion/friend.ts`. The other props remain available for local preview.
+- Adjust walking speed and vertical travel in `src/lib/companion/characters/beach.ts`. During idle, the character breathes and occasionally glances toward the mouse or viewer.
 
 ## Replace the demo
 

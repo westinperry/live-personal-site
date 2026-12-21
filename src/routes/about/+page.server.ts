@@ -1,1 +1,5 @@
-import { aboutContent } from '$lib/server/repositories/public'; export async function load(){return {about:await aboutContent()};}
+import { redirect } from '@sveltejs/kit';
+
+export function load({ url }) {
+  redirect(307, '/' + url.search);
+}

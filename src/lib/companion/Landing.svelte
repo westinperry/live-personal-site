@@ -20,38 +20,7 @@
     height: 158px;
     margin: auto;
   }
-  :global(.opening-screen) .landing {
-    position: absolute;
-    right: 5%;
-    bottom: 4px;
-  }
-  :global(.page-intro:not(.split-intro)) .landing,
-  :global(.about-intro:not(.has-portrait)) .landing {
-    bottom: 30%;
-  }
-  :global(.home-section) .landing {
-    margin-top: -2rem;
-  }
-  @media (min-width: 851px) {
-    :global(#photo-gallery) .landing {
-      position: absolute;
-      left: 50%;
-      transform: translateX(-50%);
-    }
-  }
   @media (max-width: 850px) {
-    :global(#photo-gallery) .landing {
-      flex-basis: 100%;
-    }
-  }
-  @media (max-width: 850px) {
-    .landing {
-      height: 128px;
-    }
-    :global(.opening-screen) .landing,
-    :global(.page-intro:not(.split-intro)) .landing,
-    :global(.about-intro:not(.has-portrait)) .landing {
-      inset: auto 0 42px;
-    }
+    .landing { height: 128px; }
   }
 </style>

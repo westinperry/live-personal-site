@@ -1,4 +1,11 @@
-<script lang="ts">import '../styles.css'; import Host from '$lib/companion/Host.svelte'; import Header from '$lib/components/Header.svelte'; import Footer from '$lib/components/Footer.svelte'; let {data,children}=$props();</script>
-<svelte:head><title>Westin Perry — Personal archive</title><meta name="description" content="Westin Perry's personal archive of projects, photographs, and life updates." /></svelte:head>
-<a class="skip" href="#content">Skip to content</a><div class="shell"><Header signedIn={data.signedIn} isAdmin={data.isAdmin} accountLabel={data.accountLabel}/>{#if data.databaseError}<div class="notice" role="status">The archive is temporarily unavailable. Please try again shortly.</div>{/if}<main id="content">{@render children()}</main><Footer text={data.settings.footer_text} contact={data.settings.footer_contact} links={data.links}/></div>
-<Host/>
+<script lang="ts">
+  import '../styles.css';
+  import Header from '$lib/components/Header.svelte';
+  let { data, children } = $props();
+</script>
+
+<a class="skip" href="#content">Skip to content</a>
+<div class="shell">
+  <Header signedIn={data.signedIn} isAdmin={data.isAdmin} accountLabel={data.accountLabel} />
+  <main id="content">{@render children()}</main>
+</div>

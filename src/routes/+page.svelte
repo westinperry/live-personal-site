@@ -1,5 +1,34 @@
-<script lang="ts">import Landing from '$lib/companion/Landing.svelte';import {fence,camera,laptop} from '$lib/companion/stops';import {onMount} from 'svelte';import PhotoImage from '$lib/components/PhotoImage.svelte';import PhotoFigure from '$lib/components/PhotoFigure.svelte';import ScrollCue from '$lib/components/ScrollCue.svelte';import {dateLabel} from '$lib/format';let {data}=$props();let ready=$state(false);onMount(()=>ready=true);</script>
-<svelte:head><title>Westin Perry — A personal archive</title></svelte:head>
-<section class="hero opening-screen" data-hydrated={ready}><div class="hero-copy"><div class="hero-name-wrap"><h1 class="hero-name">Westin<br/>Perry</h1></div><span class="accent-rule"></span><h2>{data.settings.hero_headline}</h2><p>{data.settings.hero_copy}</p></div><div class="hero-image">{#if data.settings.hero_key}<PhotoImage photo={{storage_key:data.settings.hero_key,alt_text:data.settings.hero_alt}} eager/>{:else}<div class="image-fallback">Rural landscape — add a hero photo in Private</div>{/if}</div><Landing stop={fence}/><ScrollCue target="home-content"/></section>
-<section class="home-section" id="home-content"><div class="section-head"><h2>Recent Photos</h2><a class="text-link" href="/photos">View all photos →</a></div><Landing stop={camera}/><div class="photo-grid">{#each data.photos as photo}<PhotoFigure {photo}/>{/each}</div></section>
-<section class="home-section"><div class="section-head"><h2>Log</h2><a class="text-link" href="/log">View full log →</a></div><Landing stop={laptop(data.logs[0])}/><div class="ledger">{#each data.logs as entry}<article><time datetime={new Date(entry.event_date).toISOString()}>{dateLabel(entry.event_date,{month:'short',day:'numeric'})}</time><div><h3>{entry.title}</h3>{#if entry.description}<p>{entry.description}</p>{/if}</div></article>{/each}</div></section>
+<script lang="ts">
+  import Host from '$lib/companion/Host.svelte';
+  import Landing from '$lib/companion/Landing.svelte';
+  import { friend } from '$lib/companion/stops';
+  import Footer from '$lib/components/Footer.svelte';
+  import PhotoImage from '$lib/components/PhotoImage.svelte';
+
+  let { data } = $props();
+  const about = $derived(data.about);
+</script>
+
+<svelte:head>
+  <title>About — Westin Perry</title>
+  <meta name="description" content={about.intro} />
+</svelte:head>
+
+<section class="about-intro">
+  <div class="copy">
+    <p class="eyebrow">About</p>
+    <h1>A little context.</h1>
+    <div class="prose">
+      <p>{about.intro}</p>
+      {#if about.extended_text}<p>{about.extended_text}</p>{/if}
+    </div>
+  </div>
+  <div class="portrait">
+    {#if about.portrait_key}
+      <PhotoImage photo={{ storage_key: about.portrait_key, alt_text: about.portrait_alt }} eager />
+    {/if}
+    <Landing stop={friend} />
+  </div>
+</section>
+<Footer text={about.footer_text} contact={about.footer_contact} links={about.links} />
+<Host />

@@ -1,2 +1,7 @@
-import { siteSettings, socialLinks } from '$lib/server/repositories/public';
-export async function load({locals}) { const accountLabel=locals.user ? locals.user.displayName || locals.user.email || 'Signed in' : null; try { const [settings,links]=await Promise.all([siteSettings(),socialLinks()]);return { signedIn:!!locals.user,accountLabel,isAdmin:!!locals.admin,settings,links,databaseError:false }; } catch (error) { console.error('Database unavailable',error); return { signedIn:!!locals.user,accountLabel,isAdmin:!!locals.admin,settings:{footer_text:'Thanks for stopping by.',footer_contact:null},links:[],databaseError:true }; } }
+import type { LayoutServerLoad } from './$types';
+
+export const load: LayoutServerLoad = ({ locals }) => ({
+  signedIn: !!locals.user,
+  isAdmin: !!locals.admin,
+  accountLabel: locals.user?.displayName || locals.user?.email || null
+});

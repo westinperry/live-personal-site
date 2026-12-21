@@ -47,10 +47,10 @@ describe('login exchange', () => {
   });
 });
 
-it('returns a signed-in user to the requested Budget page', async () => {
+it('ignores a stale Tools destination on login', async () => {
   const e = event('https://example.com', 'valid');
   const data = await e.request.formData();
   data.set('next', '/tools/budget?month=2025-04');
   e.request = new Request(e.url, { method: 'POST', headers: { origin: e.url.origin }, body: data });
-  await expect(actions.login!(e)).rejects.toMatchObject({ status: 303, location: '/tools/budget?month=2025-04' });
+  await expect(actions.login!(e)).rejects.toMatchObject({ status: 303, location: '/admin' });
 });

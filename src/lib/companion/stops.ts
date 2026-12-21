@@ -1,10 +1,7 @@
 import { createAnchors, type Stop } from '@westinperry/companion';
 import { dateLabel } from '../format';
-import { writable } from 'svelte/store';
 
 export const anchors = createAnchors();
-export const viewing = writable(false);
-export const navigationOpen = writable(false);
 const step = { clip: 'walk', duration: 0.19 };
 export const fence: Stop = {
   id: 'fence',
@@ -75,7 +72,6 @@ export function laptop(entry?: { event_date: string | Date; title: string }): St
   };
 }
 
-// Westin can add his own Samoyed story in the About editor.
 export const friend: Stop = {
   id: 'friend',
   direct: 'pet',
