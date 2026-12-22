@@ -41,13 +41,13 @@ const ease = (x: number) => {
 
 // For a standing rig, lean from the waist over the current animated pose.
 // The mixer supplies fresh joint rotations before each routine frame.
-export function lean(rig: Rig, angle: number) {
+export function lean(rig: Pick<Rig, 'joints'>, angle: number) {
   rig.joints.torso?.rotateX(angle);
   rig.joints.neck?.rotateX(-angle * 0.5);
 }
 
 // Aim the arm chain in world space, preserving the shoulder and elbow lengths.
-export function reach(rig: Rig, side: 'left' | 'right', target: Vector3, weight = 1) {
+export function reach(rig: Pick<Rig, 'joints' | 'actor' | 'sockets'>, side: 'left' | 'right', target: Vector3, weight = 1) {
   const shoulder = rig.joints[side + 'Arm'];
   const elbow = rig.joints[side + 'Elbow'];
   const grip = rig.sockets[side];

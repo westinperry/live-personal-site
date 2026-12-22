@@ -1,158 +1,46 @@
 :root {
-  --paper: #f3efe6;
-  --ink: #241f1a;
-  --muted: #71685e;
-  --rule: #cfc5b5;
-  --accent: #8b5a35;
-  --olive: #4d523f;
-  --serif: Georgia, 'Times New Roman', serif;
+  color-scheme: dark;
+  --paper: #0a0c1a;
+  --ink: #f6f5ff;
+  --muted: #c3c4d8;
+  --violet: #b299ff;
+  --hover: #d6c5ff;
+  --panel: #17192e;
+  --border: #ffffff40;
+  --land: url('./lib/pixel/dusk.png');
   --sans: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --mono: 'SFMono-Regular', Consolas, monospace;
+  --pad: max(9vw, (100% - 1120px) / 2);
+  --header: 86px;
   color: var(--ink);
-  font-family: var(--sans);
-  font-synthesis: none;
   background: var(--paper);
+  font: 16px/1.55 var(--sans);
+  font-synthesis: none;
 }
-
+:root[data-sky=sunrise] {
+  color-scheme: light;
+  --paper: #fff6e6;
+  --ink: #232042;
+  --muted: #49455f;
+  --violet: #6543b2;
+  --hover: #503097;
+  --panel: #fffcf3;
+  --border: #35245e4a;
+  --land: url('./lib/pixel/sunrise.png');
+}
 * { box-sizing: border-box; }
-body {
-  margin: 0;
-  background: radial-gradient(rgba(56, 43, 28, .025) 1px, transparent 1px) 0 0 / 5px 5px;
-  line-height: 1.55;
-}
-a { color: inherit; text-decoration-color: var(--rule); text-underline-offset: .2em; }
-a:hover { text-decoration-color: var(--accent); }
+body, form { margin: 0; }
+a { color: inherit; text-underline-offset: .2em; }
 button, input { font: inherit; }
-button {
-  border: 1px solid var(--ink);
-  border-radius: 0;
-  background: var(--ink);
-  color: var(--paper);
-  padding: .65rem 1rem;
-  cursor: pointer;
-}
-button:disabled { cursor: default; opacity: .38; }
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
-.skip {
-  position: fixed;
-  left: 1rem;
-  top: -5rem;
-  background: var(--ink);
-  color: white;
-  padding: .75rem;
-  z-index: 100;
-}
+button { cursor: pointer; }
+button:disabled { cursor: default; opacity: .55; }
+:focus-visible { outline: 2px solid var(--violet); outline-offset: 4px; }
+.skip { position: fixed; left: 1rem; top: -5rem; background: var(--ink); color: var(--paper); padding: .75rem; z-index: 100; }
 .skip:focus { top: 1rem; }
-.shell {
-  max-width: 1440px;
-  min-height: 100dvh;
-  display: flex;
-  flex-direction: column;
-  margin: auto;
-  padding: 0 clamp(1.25rem, 5vw, 5rem);
-}
-.site-header {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  min-height: 92px;
-  padding: 1rem 0;
-  border-bottom: 1px solid var(--rule);
-  gap: .75rem 1.25rem;
-}
-.wordmark { font: 1.35rem var(--serif); text-decoration: none; }
-.site-header nav {
-  display: flex;
-  align-items: center;
-  gap: clamp(1rem, 4vw, 2.2rem);
-  margin-left: auto;
-  font-size: .84rem;
-  letter-spacing: .06em;
-}
-.site-header nav a { text-decoration: none; }
-.site-header nav a[aria-current=page], .site-header button:hover { color: var(--accent); }
-.site-header button {
-  background: transparent;
-  color: inherit;
-  padding: 0;
-  border: 0;
-  letter-spacing: inherit;
-}
-.account-name {
-  max-width: min(35vw, 13rem);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--muted);
-}
-main { display: flex; flex-direction: column; flex: 1; }
 h1, h2, p { margin-top: 0; }
-h1, h2 { font-family: var(--serif); font-weight: 400; line-height: 1.06; }
-h1 { font-size: clamp(3rem, 7vw, 7.5rem); margin-bottom: 2rem; letter-spacing: -.035em; }
-.eyebrow {
-  font: .7rem var(--mono);
-  letter-spacing: .1em;
-  text-transform: uppercase;
-  color: var(--muted);
-  margin-bottom: 1.5rem;
-}
-.about-intro {
-  display: grid;
-  grid-template-columns: minmax(0, 1.2fr) minmax(360px, 1fr);
-  gap: clamp(2rem, 7vw, 7rem);
-  flex: 1;
-  align-items: center;
-  padding: clamp(3rem, 7vh, 6rem) 0;
-}
-.prose { max-width: 36rem; color: var(--muted); overflow-wrap: anywhere; }
-.prose p { font: clamp(1.25rem, 1.85vw, 1.65rem)/1.55 var(--serif); white-space: pre-line; }
-.prose p:last-child { margin-bottom: 0; }
-.portrait { display: grid; gap: 1rem; }
-.portrait:empty { display: none; }
-.portrait img, .image-fallback {
-  display: block;
-  width: 100%;
-  height: clamp(220px, 40dvh, 480px);
-  object-fit: cover;
-}
-.image-fallback { display: grid; place-items: center; color: var(--muted); }
-footer {
-  border-top: 1px solid var(--rule);
-  padding: 2rem 0;
-  display: grid;
-  grid-template-columns: 1fr auto;
-  align-items: baseline;
-  gap: .65rem 2rem;
-}
-footer p { font: 1.2rem var(--serif); margin: 0; }
-footer a { font-size: .85rem; }
-.social-links { display: flex; flex-wrap: wrap; gap: .75rem 1.4rem; }
-footer small { grid-column: 2; color: var(--muted); font: .65rem var(--mono); text-align: right; }
-.account, .page-intro { width: 100%; max-width: 36rem; margin: auto; padding: 4rem 0 8rem; }
-.account h1, .page-intro h1 { font-size: clamp(2.75rem, 6vw, 4.5rem); overflow-wrap: anywhere; }
-.login { max-width: 430px; }
-.login h1 { font-size: clamp(2.6rem, 6vw, 3.5rem); }
-form.stack { display: grid; gap: 1rem; }
-label { display: grid; gap: .35rem; font-size: .8rem; color: var(--muted); }
-input {
-  width: 100%;
-  border: 1px solid var(--rule);
-  border-radius: 0;
-  background: rgba(255, 255, 255, .3);
-  padding: .75rem;
-  color: var(--ink);
-  font-size: 1rem;
-}
-.error { padding: .8rem; border-left: 3px solid #8c302c; background: #eee3da; margin-top: 1rem; }
-@media (max-width: 850px) {
-  .site-header { min-height: 76px; }
-  .about-intro { grid-template-columns: 1fr; align-content: center; padding: 2.5rem 0; gap: 1.75rem; }
-  .prose p { font-size: clamp(1.1rem, 3.6vw, 1.3rem); }
-  .about-intro h1 { margin-bottom: 1.25rem; font-size: clamp(2.5rem, 10vw, 4rem); }
-  .eyebrow { margin-bottom: 1rem; }
-}
-@media (max-width: 560px) {
-  .wordmark { font-size: 1.2rem; }
-  footer { grid-template-columns: 1fr; gap: 1rem; padding: 1.5rem 0; }
-  footer small { grid-column: 1; text-align: left; }
-}
+h1, h2 { line-height: 1.06; }
+.eyebrow { font: .9rem var(--mono); color: var(--violet); }
+.account, .page-intro { margin: 15vh var(--pad); max-width: 38rem; }
+.account h1, .page-intro h1 { font-size: clamp(2.5rem, 6vw, 4.5rem); overflow-wrap: anywhere; }
+@media(max-width:900px) { :root { --pad:8vw; } }
+@media(max-width:680px) { :root { --header:72px; } }

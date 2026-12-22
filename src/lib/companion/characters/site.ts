@@ -8,4 +8,4 @@ const descriptions = import.meta.glob<SceneDescription>('./generated/beach.json'
   import: 'default'
 });
 const gltf = Object.values(descriptions).at(0);
-export const siteActor: Character = gltf ? { ...beach, gltf } : rogue;
+export const siteActor: Character = gltf ? { ...beach, gltf } : { ...rogue, walkSpeedMultiplier: 1.2 };

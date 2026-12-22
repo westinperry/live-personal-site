@@ -1,6 +1,6 @@
 # westinperry.com
 
-A SvelteKit personal site built with Svelte 5, TypeScript, MySQL 8 and the Node adapter. The homepage serves About, and old `/about` links redirect to it. Visitors can sign in at `/login`. The private `/admin` page shows the administrator’s display name. Photos, Log, Tools and the content editor are offline. Existing database records and uploads remain in place.
+A SvelteKit personal site built with Svelte 5, TypeScript, MySQL 8 and the Node adapter. The pixel-art homepage includes About, two interactive projects and three demo photos. Both `/about` and `/mockup` redirect to it. The sun and moon button switches between sunrise and sunset and remembers the choice in this browser. Visitors can sign in at `/login`. The private `/admin` page shows the administrator’s display name. The standalone Photos, Log and Tools pages and the content editor are offline. Existing database records and uploads remain in place.
 
 ## Prerequisites
 
@@ -82,7 +82,7 @@ See [Firebase session cookies](https://firebase.google.com/docs/auth/admin/manag
 
 ## Stored media
 
-The About portrait uses the existing public photo reference in `about_content`. The [storage adapter](src/lib/server/storage/index.ts) reads uploads from `UPLOAD_DIR` (default `./data/uploads`). The gallery and upload forms are offline. Existing public image URLs under `/media/[key]` remain available. Keep the uploads directory and the database together when moving the site.
+The About portrait uses the existing public photo reference in `about_content`. The [storage adapter](src/lib/server/storage/index.ts) reads uploads from `UPLOAD_DIR` (default `./data/uploads`). The database gallery and upload forms are offline. The homepage uses static files from `static/demo` for the sample photos. Existing public image URLs under `/media/[key]` remain available. Keep the uploads directory and the database together when moving the site.
 
 ## Environment variables
 
@@ -173,4 +173,4 @@ Budget and Football have no active routes. Historical migrations 006_football.sq
 
 ## Interactive companion
 
-See the [local preview, verification and model replacement guide](docs/companion.md) and [workspace API](packages/companion/README.md). Set `PUBLIC_COMPANION=off` to hide the companion on About.
+See the [local preview, verification and model replacement guide](docs/companion.md) and [workspace API](packages/companion/README.md). The homepage draws its trail in `src/lib/pixel` and loads the character through the companion package renderer. Set `PUBLIC_COMPANION=off` to hide the companion or `still` to use a static illustration.

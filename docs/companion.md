@@ -1,6 +1,6 @@
-# About page companion
+# Homepage companion
 
-The site uses [AmeerHamza3d’s beach character](https://www.cgtrader.com/free-3d-models/character/man/stylized-beach-male-character-cartoon-boy-rigged-and-animated). [Watch the earlier archive recording](companion-review/beach.webm) to see the entrance, camera pickup and laptop interaction. The [still pose](../static/companion/beach.png) comes from the same rig. The Samoyed is procedural. [Package API](../packages/companion/README.md) · [Model credits](../static/companion/models/CREDITS.md)
+The site uses [AmeerHamza3d’s beach character](https://www.cgtrader.com/free-3d-models/character/man/stylized-beach-male-character-cartoon-boy-rigged-and-animated). [Watch the earlier archive recording](companion-review/beach.webm) to see the entrance, camera pickup and laptop interaction. The [still pose](../static/companion/beach.png) comes from the same rig. [Package API](../packages/companion/README.md) · [Model credits](../static/companion/models/CREDITS.md)
 
 ## Prepare the beach character
 
@@ -24,19 +24,20 @@ npm run companion:pack-test
 npm run companion:preview
 ```
 
-Install Playwright Chromium first if needed. The preview is a separate local Vite app at `http://127.0.0.1:5198`. Switch actor and stop with the selectors. Choose a page entrance mode and corner, then select **Replay entrance**. Use the preview to test the other stations. Selecting RobotExpressive at the camera displays the missing clips and uses text. Check the dog on About only. Use `npm run dev` for the site. Development, tests, checks and the Node build regenerate the package. Rerun `npm run companion:build` after editing the package during development.
+Install Playwright Chromium first if needed. The preview is a separate local Vite app at `http://127.0.0.1:5198`. Switch actor and stop with the selectors. Choose a page entrance mode and corner, then select **Replay entrance**. Use the preview to test the other stations. Selecting RobotExpressive at the camera displays the missing clips and uses text. Use `npm run dev` for the site. Development, tests, checks and the Node build regenerate the package. Rerun `npm run companion:build` after editing the package during development.
 
 ## Configuration and rollback
 
 The existing Hostinger application root, Node adapter and single lockfile remain in place. The normal production build runs migrations. Use `build:app` for build-only verification. Nothing in the companion needs database tables or a service. The historical Football migrations remain unchanged. The route smoke test checks anonymous, member and administrator access in the built app.
 
-Set `PUBLIC_COMPANION=off` and restart the Node app to remove all landing areas and controls. Set it to `still` for illustration and text only. The default is on. Visitors can hide it locally. For an asset rollback, restore the previous manifest import in `src/lib/companion/Host.svelte` and rebuild. Keep the prior versioned GLB until the replacement has passed review.
+Set `PUBLIC_COMPANION=off` and restart the Node app to hide the character and controls. Set it to `still` for a stationary illustration. The default is on. The footer’s Hide companion button saves the visitor’s choice locally. Visitors who prefer reduced motion start with the illustration and can select Play walk to load the animated character.
 
-## Edit the content
+## Edit the homepage trail
 
-- The homepage mounts the companion with one Samoyed station. The host in `src/lib/companion/Host.svelte` uses the package defaults of `pageEntry="walk-in"` and `entryCorner="nearest"`. The character walks toward the visible station and waits in a nearby corner when it scrolls out of view.
-- Edit the Samoyed responses in `src/lib/companion/stops.ts` and the dog animation in `src/lib/companion/friend.ts`. The other props remain available for local preview.
-- Adjust walking speed and vertical travel in `src/lib/companion/characters/beach.ts`. During idle, the character breathes and occasionally glances toward the mouse or viewer.
+- The three `data-trail` markers in `src/routes/+page.svelte` determine where the path crosses each section. The station fractions in `src/lib/pixel/path.ts` measure from the start of each crossing in walking order.
+- `src/lib/pixel/Trail.svelte` measures the page and moves one walker along the visible part of the trail. He approaches a fully visible station, performs its gesture once and idles there. Scrolling can change his destination. If he has left the screen, he walks back in from the corresponding edge. When no station fits, he waits on the visible trail. The walk pauses during a project, photo or About dialog. Use the play and pause button at the beginning of the trail to control it manually.
+- Edit the terrain in `ground.ts`, the campfire, synth and camera artwork in `Station.svelte`, and the companion’s gestures in `walker.ts`, all under `src/lib/pixel`.
+- Adjust `walkSpeedMultiplier` and `verticalSpeedMultiplier` in `src/lib/companion/characters/beach.ts`. The same walking multiplier sets stride timing and distance. `src/lib/companion/characters/site.ts` selects the model.
 
 ## Replace the demo
 

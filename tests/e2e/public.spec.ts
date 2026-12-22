@@ -1,21 +1,23 @@
 import { expect, test } from '@playwright/test';
 
 for (const width of [1280, 390, 320]) {
-  test(`About is the single public page at ${width}px`, async ({ page }) => {
+  test(`The homepage keeps About, projects and photos on one page at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/about');
     await expect(page).toHaveURL('/');
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText('A little context.');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Westin Perry.');
     const nav = page.getByRole('navigation', { name: 'Main navigation' });
-    await expect(nav.getByRole('link')).toHaveText(['About', 'Log in']);
-    await expect(nav.getByRole('link', { name: 'About' })).toHaveAttribute('aria-current', 'page');
-    await expect(page.locator('[data-landing]')).toHaveCount(1);
+    await expect(nav.getByRole('link')).toHaveText(['Projects', 'Photos', 'Log in']);
+    await nav.getByRole('button', { name: 'About' }).click();
+    await expect(page.getByRole('dialog', { name: 'About me' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('[data-station]')).toHaveCount(3);
     await expect(page.locator('a[href^="/photos"],a[href="/log"],a[href^="/tools"]')).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     await nav.getByRole('link', { name: 'Log in' }).click();
     await expect(page).toHaveURL('/login');
-    await nav.getByRole('link', { name: 'About' }).click();
+    await page.getByRole('link', { name: 'Westin Perry home' }).click();
     await expect(page).toHaveURL('/');
   });
 }

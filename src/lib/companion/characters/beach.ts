@@ -7,7 +7,7 @@ export const beach: Character = {
   yaw: 0,
   // FBX forward travel × armature scale × model scale / clip duration.
   speed: (0.715653 * 4 * 0.59) / 1.033333,
-  walkSpeedMultiplier: 0.63,
+  walkSpeedMultiplier: 0.756,
   verticalSpeedMultiplier: 0.7,
   art: '/companion/beach.png',
   alt: 'A beachgoer in sunglasses, an orange floral shirt, shorts and sandals.',

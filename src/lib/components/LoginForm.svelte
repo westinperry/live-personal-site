@@ -145,8 +145,17 @@
 <noscript><p>Enable JavaScript to sign in.</p></noscript>
 
 <style>
-  .other-options { margin-top: 1.5rem; }
-  summary { cursor: pointer; color: var(--muted); font-size: .9rem; }
-  .email-options { padding-top: 1.5rem; }
-  h2 { font-size: 1.5rem; margin-bottom: 1.25rem; }
+  .stack { display:grid; gap:18px; }
+  button {
+    color:#201935; background:#c3a5ff; font-weight:700; padding:14px;
+    border:3px solid #261846; box-shadow:inset 0 4px #e1ceff, 0 4px #57398e;
+  }
+  button:hover { background:#d3bfff; }
+  button:active { transform:translateY(3px); box-shadow:0 1px #57398e; }
+  summary { text-align:center; margin-top:26px; cursor:pointer; color:var(--muted); font:14px var(--mono); }
+  summary:hover { color:var(--violet); }
+  h2 { font-size:20px; margin:28px 0 18px; }
+  label { font:14px var(--mono); }
+  input { display:block; width:100%; background:var(--panel); color:var(--ink); padding:12px; margin-top:6px; border:2px solid var(--border); }
+  .error { margin-top:20px; color:var(--ink); background:var(--panel); padding:12px; }
 </style>
