@@ -120,6 +120,9 @@
     let walker: Awaited<ReturnType<typeof import('./winding-walker.js').createWalker>>;
     let loading = false;
     let last = 0, frame = 0, size = 0;
+    let inView = true;
+    let idleTimer: ReturnType<typeof setTimeout> | undefined;
+    let renderedX = Number.NaN, renderedY = Number.NaN;
     let cursor: Position = { x: 0, y: 0 };
     let dx = 1, dy = 0, progress = 0;
     const vertical = character.verticalSpeedMultiplier ?? 1;
@@ -226,25 +229,52 @@
 
     function render(now: number) {
       frame = 0;
-      if (!figure || (!route && !pane) || signal.aborted || document.hidden) return;
-      // The idle glance needs fewer WebGL draws than walking or acting.
-      if (last && moving && arrived && !active && !spawning && now - last < 1000 / 24) return wake();
+      if (!figure || (!route && !pane) || signal.aborted || document.hidden || !inView || paused) return;
       const dt = last ? Math.min((now - last) / 1000, .08) : 0;
       const playing = moving && !!target;
       last = playing && walker ? now : 0;
       if (playing && !loading) void load();
       if (playing) advance(dt);
       const { x, y } = cursor;
-      figure.style.transform = 'translate3d(' + x + 'px,' + y + 'px,0)';
+      if (x !== renderedX || y !== renderedY) {
+        figure.style.transform = 'translate3d(' + x + 'px,' + y + 'px,0)';
+        renderedX = x; renderedY = y;
+      }
       if (playing && walker) {
-        walker.draw(dx, dy, dt, !arrived && !spawning, active, progress);
-        loaded = true;
-        wake();
+        // Keep advancing on a long scroll, but skip WebGL until the actor
+        // gets close to the viewport. The route can span the whole page.
+        const screenY = y - (previousTop ?? 0);
+        if (screenY >= -size && screenY <= innerHeight + size) {
+          walker.draw(dx, dy, dt, !arrived && !spawning, active, progress);
+          loaded = true;
+        }
+        if (arrived && !active && !spawning && moving) {
+          // Keep the idle glance without waking on every monitor refresh.
+          idleTimer = setTimeout(() => {
+            idleTimer = undefined;
+            wake();
+          }, 1000 / 24);
+        } else wake();
       }
     }
-    function wake() {
-      if (visible && !frame && !signal.aborted) frame = requestAnimationFrame(render);
+    function stopFrames() {
+      cancelAnimationFrame(frame);
+      frame = last = 0;
+      clearTimeout(idleTimer);
+      idleTimer = undefined;
     }
+    function wake() {
+      clearTimeout(idleTimer);
+      idleTimer = undefined;
+      if (visible && inView && !paused && !document.hidden && !frame && !signal.aborted)
+        frame = requestAnimationFrame(render);
+    }
+    const visibility = new IntersectionObserver(entries => {
+      inView = entries[entries.length - 1].isIntersecting;
+      if (inView) wake();
+      else stopFrames();
+    });
+    visibility.observe(overlay);
     function scroll() {
       if ((!route && !pane) || !visible) return;
       const top = -overlay.getBoundingClientRect().top;
@@ -297,13 +327,17 @@
     }
     window.addEventListener('resize', scroll, { signal });
     window.addEventListener('scroll', scroll, { passive: true, signal });
-    document.addEventListener('visibilitychange', () => { last = 0; wake(); }, { signal });
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) stopFrames();
+      else wake();
+    }, { signal });
     measure();
     return () => {
       actions.cancel();
       controller.abort();
       observer.disconnect();
-      cancelAnimationFrame(frame);
+      visibility.disconnect();
+      stopFrames();
     };
   }
   $effect(() => {
