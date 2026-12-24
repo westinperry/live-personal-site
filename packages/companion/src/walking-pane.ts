@@ -1,3 +1,4 @@
+import { validateStationSteps } from './station-interaction.js';
 import type { TrailStation } from './winding-path.js';
 
 export type PanePoint = { x: number; y: number };
@@ -26,7 +27,7 @@ export function createWalkingPane(
   const stops = stations.map(station => {
     if (!station.id || ids.has(station.id)) throw new Error('Pane stations need unique, nonempty IDs');
     ids.add(station.id);
-    if (station.duration != null && !(station.duration > 0)) throw new RangeError('Station duration must be positive');
+    validateStationSteps(station);
     const { x, y } = station;
     if (!(x >= 0 && x <= 1 && y >= 0 && y <= 1))
       throw new RangeError('Pane station coordinates must be between 0 and 1');

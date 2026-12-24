@@ -91,6 +91,33 @@ A `PaneStation` uses `x` and `y` from 0 to 1 relative to the parent’s top-left
 
 For custom renderers, `createWalkingPane(width, height, stations, characterSize, verticalSpeedMultiplier)` returns positions in CSS pixels and exposes `point`, `step`, `approach` and `rest`.
 
+## Station interactions
+
+Use a single `clip` and `duration` for a simple action. For a sequence, give the station a `steps` array. The same configuration works on the trail and the pane. For example, a robot can turn toward a visitor, wave, and update the page as the wave starts.
+
+```ts
+import type { TrailStation } from '@westinperry/companion';
+
+const lookout: TrailStation = {
+  id: 'lookout',
+  label: 'Wave',
+  at: .85,
+  steps: [
+    { clip: 'idle', duration: .6 },
+    { clip: 'hello', duration: 1.8, yaw: .2, event: 'wave' }
+  ],
+  onEvent({ type, cue, station }) {
+    if (type === 'step' && cue === 'wave') console.log('Hello there!');
+    if (type === 'complete') console.log('Finished at', station.id);
+    if (type === 'cancel') console.log('Interrupted at', station.id);
+  }
+};
+```
+
+Each step needs a positive duration in seconds. It can override the station’s `clip`, `yaw` in radians, and `gesture`. Clip names refer to the character manifest. A custom `TrailGesture` receives progress from 0 to 1 for the current step. The component’s `loadGesture` supplies the fallback when neither the step nor the station defines a gesture.
+
+The optional `onEvent` callback receives a `StationEvent` with the original `station`, zero-based `stepIndex`, and event `type`. The sequence begins on arrival after walking or spawning. It sends `start`, then `step` as each step begins, followed by either `complete` or `cancel`. The step’s optional `event` string is available as `cue` on the step notification. Redirecting the character before arrival produces no station events. Pausing freezes the sequence. A new destination during the interaction cancels the remaining steps.
+
 ## Bind events to companion actions
 
 For a custom path or scene, create one controller per character. The built-in `click` binding calls `walk`. The `dblclick` binding calls `place` immediately and starts a 520 ms spawn effect. The host chooses the destination type, so a destination can be a distance along a path, a station, or a 3D point.

@@ -1,16 +1,28 @@
 <script lang="ts">
-  import { Companion, WindingTrail, createAnchors, type Character, type Stop } from '@westinperry/companion';
+  import { Companion, WindingTrail, createAnchors, type Character, type StationEvent, type Stop } from '@westinperry/companion';
   let winding = $state(false);
   let free = $state(false);
+  let greeting = $state('');
+  const greet = {
+    steps: [
+      { clip: 'idle', duration: .6, event: 'turn' },
+      { clip: 'hello', duration: 1.8, yaw: .2, event: 'wave' }
+    ],
+    onEvent({ type, cue, station }: StationEvent) {
+      if (type === 'step') greeting = cue === 'wave' ? 'Hello there!' : 'Getting ready…';
+      if (type === 'complete') greeting = 'Waved at the ' + station.id + '.';
+      if (type === 'cancel') greeting = '';
+    }
+  };
   const paneStations = [
-    { id: 'tree', label: 'Greet', x: .22, y: .4, clip: 'hello', duration: 1.8 },
+    { id: 'tree', label: 'Greet', x: .22, y: .4, ...greet },
     { id: 'pond', label: 'Wave', x: .75, y: .68, clip: 'hello', duration: 1.8 }
   ];
   const stations = [
     { id: 'desk', label: 'Greet', fraction: .65, clip: 'hello', duration: 1.8 },
     { id: 'bridge', label: 'Hello', at: .5, clip: 'hello', duration: 1.8 },
     null, null, null,
-    { id: 'lookout', label: 'Wave', clip: 'hello', duration: 1.8 }
+    { id: 'lookout', label: 'Wave', ...greet }
   ];
   const anchors = createAnchors();
   const actor: Character = {
@@ -38,8 +50,11 @@
 </script>
 
 <h1>Robot desk</h1>
-<button onclick={() => winding = !winding}>{winding ? 'Show desk' : 'Show winding trail'}</button>
-<button onclick={() => free = !free}>{free ? 'Close pane' : 'Show free movement'}</button>
+<button onclick={() => { greeting = ''; winding = !winding; }}>{winding ? 'Show desk' : 'Show winding trail'}</button>
+<button onclick={() => { greeting = ''; free = !free; }}>{free ? 'Close pane' : 'Show free movement'}</button>
+{#if free || winding}
+  <div role="status" data-greeting style="min-height:1.5em">{greeting}</div>
+{/if}
 {#if free}
   <div data-pane style="position:relative;max-width:800px;height:500px;background:#e2efdc">
     <button data-companion-ignore>Page control</button>

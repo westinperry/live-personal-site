@@ -1,3 +1,4 @@
+import { validateStationSteps, type StationEvent, type StationStep } from './station-interaction.js';
 import type { Group, Object3D } from 'three';
 
 export interface TrailStation {
@@ -13,6 +14,9 @@ export interface TrailStation {
   clip?: string;
   /** Rotation toward the station in radians. */
   yaw?: number;
+  gesture?: TrailGesture;
+  steps?: readonly StationStep[];
+  onEvent?: (event: StationEvent) => void;
 }
 
 export type TrailGesture = (
@@ -48,7 +52,7 @@ export function createWindingPath(
       throw new Error('Choose either at for the trail or fraction for a crossing');
     const fraction = station.at ?? station.fraction ?? .5;
     if (!(fraction >= 0 && fraction <= 1)) throw new RangeError('Station fraction must be between 0 and 1');
-    if (station.duration != null && !(station.duration > 0)) throw new RangeError('Station duration must be positive');
+    validateStationSteps(station);
   }
   const points: Sample[] = [];
   const stops: (Sample & { station: TrailStation })[] = [];

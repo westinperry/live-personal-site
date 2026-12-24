@@ -90,6 +90,8 @@ try {
     await expect(walker).toHaveAttribute('data-phase', 'walking');
     await page.locator('[data-station=lookout]').dblclick();
     await expect(walker).toHaveAttribute('data-interacting', 'lookout');
+    await expect(page.locator('[data-greeting]')).toHaveText('Hello there!');
+    await expect(page.locator('[data-greeting]')).toHaveText('Waved at the lookout.');
     await expect(walker).toHaveAttribute('data-phase', 'idle');
     await page.getByRole('button', { name: 'Show desk' }).click();
     await expect(walker).toHaveCount(0);
@@ -106,6 +108,9 @@ try {
     await expect(walker).toHaveCSS('transform', 'matrix(1, 0, 0, 1, 245, 260)');
     await pane.locator('[data-station=tree]').dblclick();
     await expect(walker).toHaveAttribute('data-interacting', 'tree');
+    await expect(page.locator('[data-greeting]')).toHaveText('Hello there!');
+    await pane.click({ position: { x: 580, y: 405 } });
+    await expect(page.locator('[data-greeting]')).toBeEmpty();
     await page.getByRole('button', { name: 'Close pane' }).click();
     await expect(walker).toHaveCount(0);
     expect(errors).toEqual([]);

@@ -57,7 +57,8 @@ export async function createWalker(
   return {
     speed: actor.speed * pace / (view.top - view.bottom),
     draw(dx: number, dy: number, elapsed: number, walking: boolean, station: TrailStation | undefined, progress: number) {
-      const clip = station?.clip && actor.clips[station.clip] ? station.clip : undefined;
+      const clipKey = station?.clip;
+      const clip = clipKey && actor.clips[clipKey] ? clipKey : undefined;
       rig.blend(walking ? 'walk' : clip ?? 'idle');
       const idle = !walking && !station;
       if (!idle) {
@@ -73,7 +74,7 @@ export async function createWalker(
       rig.mixer.update(walking ? elapsed * pace : elapsed);
       if (!walking) {
         for (const { joint, saved } of adjusted) saved.copy(joint.quaternion);
-        if (station) gesture?.(pose, station, Math.sign(dx) || 1, progress);
+        if (station) (station.gesture ?? gesture)?.(pose, station, Math.sign(dx) || 1, progress);
         else {
           rig.joints.head?.rotateY(yaw);
           rig.joints.head?.rotateX(pitch);

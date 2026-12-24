@@ -3,6 +3,7 @@
   import { prefersReducedMotion } from 'svelte/motion';
   import { createCompanionActions, type ActionFrame } from './actions.js';
   import type { Character } from './core.js';
+  import { createStationInteraction } from './station-interaction.js';
   import { createWindingPath, type TrailDestination, type TrailGesture, type TrailStation, type WindingPath } from './winding-path.js';
   import { createWalkingPane, type PanePoint, type PaneStation, type WalkingPane } from './walking-pane.js';
   import SpawnEffect from './SpawnEffect.svelte';
@@ -124,7 +125,8 @@
     let idleTimer: ReturnType<typeof setTimeout> | undefined;
     let renderedX = Number.NaN, renderedY = Number.NaN;
     let cursor: Position = { x: 0, y: 0 };
-    let dx = 1, dy = 0, progress = 0;
+    let interaction: ReturnType<typeof createStationInteraction> | undefined;
+    let dx = 1, dy = 0;
     const vertical = character.verticalSpeedMultiplier ?? 1;
     let settling = 0;
     let previousTop: number | undefined;
@@ -157,12 +159,13 @@
     }
     // Only the explicit spawn action may skip distance.
     function setTarget(next: Destination | undefined, selected: boolean) {
+      interaction?.cancel();
+      interaction = undefined;
       manual = selected;
       settling = 0;
       target = next;
       arrived = !!next && samePosition(next, cursor) && !next.station;
       active = undefined;
-      progress = 0;
       wake();
     }
 
@@ -189,9 +192,11 @@
       actionFrame = actions.advance(dt);
       if (actionFrame) return;
       if (arrived) {
-        if (active) {
-          progress += dt / (active.duration ?? 3.6);
-          if (progress >= 1) active = undefined;
+        if (interaction) {
+          if (!interaction.advance(dt)) {
+            interaction = undefined;
+            active = undefined;
+          }
         } else if (manual) {
           settling += dt;
           if (settling >= .65) manual = false;
@@ -224,7 +229,10 @@
       }
       arrived = true;
       active = target.station;
-      progress = 0;
+      if (target.station) {
+        interaction = createStationInteraction(target.station);
+        interaction.advance(0);
+      }
     }
 
     function render(now: number) {
@@ -245,7 +253,7 @@
         // gets close to the viewport. The route can span the whole page.
         const screenY = y - (previousTop ?? 0);
         if (screenY >= -size && screenY <= innerHeight + size) {
-          walker.draw(dx, dy, dt, !arrived && !spawning, active, progress);
+          walker.draw(dx, dy, dt, !arrived && !spawning, interaction?.current, interaction?.progress ?? 0);
           loaded = true;
         }
         if (arrived && !active && !spawning && moving) {
@@ -334,6 +342,7 @@
     measure();
     return () => {
       actions.cancel();
+      interaction?.cancel();
       controller.abort();
       observer.disconnect();
       visibility.disconnect();
