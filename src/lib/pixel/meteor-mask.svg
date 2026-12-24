@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="240" viewBox="0 0 600 240" preserveAspectRatio="none">
+  <!-- Cover the three fixed trails in dusk.png beneath the moving meteors. -->
+  <defs>
+    <linearGradient id="horizon" gradientUnits="userSpaceOnUse" x1="249" x2="281">
+      <stop stop-color="#191630"/>
+      <stop offset="1" stop-color="#241d40"/>
+    </linearGradient>
+    <linearGradient id="moon" x2="0" y2="1">
+      <stop stop-color="#1f2150"/>
+      <stop offset="1" stop-color="#2c2b6d"/>
+    </linearGradient>
+    <linearGradient id="halo">
+      <stop stop-color="#6c76ed" stop-opacity="0"/>
+      <stop offset=".42" stop-color="#6c76ed" stop-opacity=".06"/>
+      <stop offset=".6" stop-color="#776ac7" stop-opacity=".12"/>
+      <stop offset="1" stop-color="#96778c" stop-opacity=".31"/>
+    </linearGradient>
+    <linearGradient id="east" x2="0" y2="1">
+      <stop stop-color="#121633"/>
+      <stop offset="1" stop-color="#1f2151"/>
+    </linearGradient>
+    <path id="sky" d="M349 67H356V69H362V61H380V69H373V73H365V79H349Z"/>
+  </defs>
+  <path fill="#181733" d="M264 102H280V107H264Z"/>
+  <path fill="url(#horizon)" d="M250 107H272V112H262V118H250Z"/>
+  <path fill="#34273f" d="M261 107H273V108H261Z"/>
+  <use href="#sky" fill="url(#moon)"/>
+  <use href="#sky" fill="url(#halo)"/>
+  <path fill="url(#east)" d="M507 46H519L538 39V44L519 53L517 57H507Z"/>
+</svg>

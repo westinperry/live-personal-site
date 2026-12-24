@@ -30,6 +30,106 @@ The default `pageEntry="walk-in"` brings the actor in from the viewport corner n
 
 The SvelteKit example uses a reactive pathname. In another router, pass a string or number that changes with the page. If omitted, the host reads the browser pathname as landings register. Keep the key stable during in-page scrolling and temporary suspension. During the entrance, scrolling or resizing redirects the actor from his current screen position to the updated destination. Reduced motion and still graphics skip it.
 
+## Winding trails
+
+Use `WindingTrail` for a continuous path that winds through sections in document order. It renders its own walker and works independently of the anchor-based `Companion` host. Try **Show winding trail** in the example.
+
+```svelte
+<script lang="ts">
+  import { WindingTrail, type Character, type TrailStation } from '@westinperry/companion';
+  let { actor }: { actor: Character } = $props();
+  const stations: (TrailStation | null)[] = [
+    { id: 'desk', label: 'Wave', fraction: .64, clip: 'hello', duration: 1.8 },
+    null,
+    { id: 'pier', label: 'Look out', fraction: .4, yaw: .8 }
+  ];
+</script>
+
+<main style="position:relative; padding-bottom:80px">
+  <section style="min-height:300px">Introduction</section>
+  <div data-trail></div>
+  <section style="min-height:300px">Work</section>
+  <div data-trail></div>
+  <section style="min-height:300px">Contact</section>
+  <div data-trail></div>
+  <WindingTrail {actor} {stations} />
+</main>
+```
+
+Place the component inside a positioned container. It reads the top of each `data-trail` marker within that container at mount and remeasures the crossings on resize. Leave space above each crossing for the walker and along the sides for the bends. The first row goes left to right. The direction reverses on each subsequent row. Set `--trail-inset` on the container to adjust the side margins (default 5%).
+
+Give each station a unique ID. Choose a placement method for each stop.
+
+- Set `at` to a fraction of the full walking distance. For example, `{ id: 'bench', label: 'Rest', at: .35 }` puts a bench 35% along the trail. This includes bends and vertical stretches. You can put multiple stations on the same section. These entries do not consume a crossing.
+- Entries without `at` fill successive crossings in order. Use `null` to skip a crossing. The optional `fraction` runs from 0 to 1 across that row in travel order and defaults to .5. This keeps a prop tied to the same section across screen sizes.
+
+Each stop uses the requested logical `clip` in the actor manifest if available, otherwise idle. The interaction runs once for `duration` seconds (default 3.6), after which the character looks around again.
+
+Click the path to walk or double-click to spawn. Clicking a station approaches from the current side and plays its interaction. Double-clicking places the walker beside it first. Arrow keys move the destination, Home and End select the endpoints, and Enter spawns. Scrolling redirects a clipped walker into view without jumping or triggering station actions. Use `paused` during dialogs, `still` for the illustration alone or `showAgent={false}` to hide the actor. The system reduced-motion preference applies by default and can be overridden with `reducedMotion`.
+
+The default visuals are a dotted line and labeled buttons. Customize them with the following optional props.
+
+- `station` is a Svelte snippet receiving the station definition and an active boolean. The host supplies the accessible button. The `finish` snippet draws an end marker.
+- `paint(canvas, path, width, height)` draws a custom trail using `path.points` in CSS pixels. The canvas extends 32 pixels beyond each side of the route. Include that padding when setting the bitmap size and mapping points.
+- `loadGesture` lazily returns a `TrailGesture` function. It receives the pose, station, horizontal facing sign and normalized interaction progress after the mixer update. Joint rotations are restored after drawing. Keep Three.js in the lazy module.
+- `createWindingPath(width, rowHeights, stations, verticalSpeedMultiplier)` exposes the same path geometry, nearest point, station approaches and viewport resting positions to custom renderers without loading WebGL.
+
+## Free movement on a 2D pane
+
+Set `mode="pane"` to use the entire positioned parent without a painted trail or crossing markers. The default mode is `trail`. The same character, gestures, station buttons, double-click spawn, scroll behavior and reduced-motion settings work in both modes.
+
+```svelte
+<main style="position:relative; min-height:100dvh">
+  <WindingTrail {actor} mode="pane" stations={[
+    { id: 'desk', label: 'Wave', x: .25, y: .4, clip: 'hello' },
+    { id: 'pier', label: 'Look out', x: .8, y: .75 }
+  ]} />
+</main>
+```
+
+A `PaneStation` uses `x` and `y` from 0 to 1 relative to the parent’s top-left corner. Placements near the edge move inward to leave room for the character. A click walks directly to the chosen point. Focus the Move companion button with Tab to use arrow keys and Enter. The pane listens for clicks on the parent, skips ordinary controls and links, and ignores custom widgets marked with `data-companion-ignore`. The character moves in document coordinates and can cross content. There is no obstacle avoidance.
+
+For custom renderers, `createWalkingPane(width, height, stations, characterSize, verticalSpeedMultiplier)` returns positions in CSS pixels and exposes `point`, `step`, `approach` and `rest`.
+
+## Bind events to companion actions
+
+For a custom path or scene, create one controller per character. The built-in `click` binding calls `walk`. The `dblclick` binding calls `place` immediately and starts a 520 ms spawn effect. The host chooses the destination type, so a destination can be a distance along a path, a station, or a 3D point.
+
+```ts
+import { createCompanionActions } from '@westinperry/companion';
+
+let position = 0;
+let destination = 0;
+const actions = createCompanionActions<number>({
+  walk(distance) { destination = distance; },
+  place(distance) { position = destination = distance; }
+});
+
+// Forward native click and dblclick events from the interactive surface.
+function select(event: MouseEvent, distance: number, reducedMotion: boolean) {
+  if (event.type === 'click' && event.detail === 2) return;
+  actions.emit(event.type, distance, reducedMotion);
+}
+
+// Register a new command and bind a custom event to it.
+const remove = actions.register('returnHome', () => { destination = 0; });
+actions.bind('reset', 'returnHome');
+actions.emit('reset', position);
+remove(); // Also removes bindings to this command.
+```
+
+Call `actions.perform('spawn', destination)` for direct control. Use `bind` to replace an event mapping or `unbind` to remove one. Each command starts immediately and replaces the previous visual effect. The host's `place` callback should also stop ongoing travel and clear the previous interaction.
+
+For a timed command, pass a duration in seconds as the third argument to `register`. On each animation frame, assign `actions.advance(deltaSeconds)` to a reactive `frame`. It returns `{ name, progress }` while an effect is running and `undefined` when finished. Pause the clock while the model is loading or the scene is suspended. Pass `true` as the third argument to `emit` or `perform` to skip the visual effect for reduced motion. Use `actions.cancel()` to clear the current effect.
+
+The optional `SpawnEffect` export wraps a DOM character. Give the parent a square box with its top-left corner at the character's feet and position the art relative to that point. The wrapper keeps the canvas mounted.
+
+```svelte
+<SpawnEffect progress={frame?.name === 'spawn' ? frame.progress : undefined}>
+  <canvas style="position:absolute; width:100%; left:-50%; bottom:100%"></canvas>
+</SpawnEffect>
+```
+
 ## Add a stop
 
 Create one `createAnchors()` per host. In a shared parent, pass it to `<Companion {anchors} {actor}/>` and bind each empty landing element with `use:anchors.register={stop}`. Reserve about 360 × 158 CSS pixels, away from links and inputs. Put the host outside transformed ancestors. On a page with one landing the actor enters once, walks to the landing whenever it fits on screen and waits in a nearby corner otherwise. Scrolling redirects the same walk even during model loading. With multiple independent landings, the actor keeps the current landing until it leaves the viewport. By default, a different visible landing triggers a single walk after a 120 ms settling period.

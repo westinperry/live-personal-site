@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs';
+import { alchemist } from '../src/lib/companion/characters/alchemist';
 import { beach } from '../src/lib/companion/characters/beach';
 import { rogue } from '../src/lib/companion/characters/rogue';
 import { robot } from '../src/lib/companion/characters/robot';
@@ -80,7 +81,7 @@ function validate(actor: Character) {
   );
   if (errors.length) throw Error(errors.join('\n'));
 }
-const actors = [rogue, robot];
+const actors = [alchemist, rogue, robot];
 if (
   existsSync('static' + beach.model) ||
   existsSync('src/lib/companion/characters/generated/beach.json')

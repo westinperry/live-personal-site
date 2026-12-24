@@ -1,9 +1,16 @@
 <script lang="ts">
-  import { Companion, createAnchors, supported, type EntryCorner, type PageEntry } from '@westinperry/companion';
+  import { Companion, createAnchors, supported, type Character, type EntryCorner, type PageEntry } from '@westinperry/companion';
   import { siteActor } from '../src/lib/companion/characters/site';
+  import { beach } from '../src/lib/companion/characters/beach';
   import { rogue } from '../src/lib/companion/characters/rogue';
   import { robot } from '../src/lib/companion/characters/robot';
   import { camera, fence, laptop } from '../src/lib/companion/stops';
+  type SceneDescription = Awaited<ReturnType<NonNullable<Character['gltf']>>>;
+  const descriptions = import.meta.glob<SceneDescription>('../src/lib/companion/characters/generated/beach.json', {
+    import: 'default'
+  });
+  const gltf = Object.values(descriptions).at(0);
+  const beachActor = gltf && { ...beach, gltf };
   const anchors = createAnchors();
   const stops = [fence, camera, laptop()];
   let actor = $state.raw(siteActor);
@@ -16,7 +23,8 @@
 <h1>Rig preview</h1>
 <label>
   Actor <select bind:value={actor}>
-    {#if siteActor !== rogue}<option value={siteActor}>Beach character</option>{/if}
+    <option value={siteActor}>Medieval Alchemist</option>
+    {#if beachActor}<option value={beachActor}>Beach character</option>{/if}
     <option value={rogue}>Cowboy (Rogue)</option><option value={robot}>RobotExpressive</option>
   </select>
 </label>

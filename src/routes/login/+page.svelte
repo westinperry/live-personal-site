@@ -1,9 +1,11 @@
 <script lang="ts">
   import LoginForm from '$lib/components/LoginForm.svelte';
+  import Sky from '$lib/pixel/Sky.svelte';
   let { form } = $props();
 </script>
 <svelte:head><title>Log in — Westin Perry</title><meta name="robots" content="noindex,nofollow" /></svelte:head>
 <section>
+  <div class="land"><Sky /></div>
   <div>
     <h1>
       <svg viewBox="0 0 24 16" shape-rendering="crispEdges" aria-hidden="true">
@@ -23,16 +25,15 @@
     display:flex; align-items:center; padding:48px var(--pad) 16vh;
     position:relative; isolation:isolate;
   }
-  section::before {
-    content:''; position:absolute; inset:calc(0px - var(--header)) 0 0; z-index:-1;
-    background:var(--land) center / 100% 100% no-repeat;
-    image-rendering:pixelated;
+  .land {
+    position:absolute; inset:calc(0px - var(--header)) 0 0; z-index:-1;
+    overflow:clip; pointer-events:none;
   }
-  div { width:min(100%, 320px); }
+  div:not(.land) { width:min(100%, 320px); }
   h1 { display:flex; align-items:center; gap:18px; font-size:56px; letter-spacing:-.055em; margin-bottom:36px; }
   svg { width:48px; }
   @media(max-width:840px) {
     section { justify-content:center; padding-block:48px 365px; }
-    section::before { top:auto; height:355px; background-size:auto 100%; background-position:84% bottom; mask-image:linear-gradient(transparent,black 25%); }
+    .land { top:auto; height:355px; --art-width:auto; --art-align:84%; mask-image:linear-gradient(transparent,black 25%); }
   }
 </style>

@@ -1,12 +1,10 @@
 # Homepage companion
 
-The site uses [AmeerHamza3d’s beach character](https://www.cgtrader.com/free-3d-models/character/man/stylized-beach-male-character-cartoon-boy-rigged-and-animated). [Watch the earlier archive recording](companion-review/beach.webm) to see the entrance, camera pickup and laptop interaction. The [still pose](../static/companion/beach.png) comes from the same rig. [Package API](../packages/companion/README.md) · [Model credits](../static/companion/models/CREDITS.md)
+The default companion is BlockImagine’s Medieval Alchemist. The [model](../static/companion/models/Alchemist.glb) and [still pose](../static/companion/alchemist.webp) come from `07-alchemist` in the BlockImagine v2 voxel pack. The GLB includes its texture and walk, idle and potion inspection clips. The homepage works from a fresh checkout without the source ZIP. [Package API](../packages/companion/README.md) · [Model credits](../static/companion/models/CREDITS.md)
 
-## Prepare the beach character
+## Optional beach character preview
 
-Keep the original `lowpoly.zip` and `animations.zip` in `char/` at the project root. These licensed archives and the generated model data are excluded from Git. For a fresh build on a different machine, supply both archives privately before building, or deploy the complete local build. A checkout without the archives or previously prepared files uses the [cowboy](companion-review/cowboy.png).
-
-The development server, validation and app build run the preparation step automatically when the archives are present and newer than the generated files. Run `npm run companion:prepare` to force regeneration. The script simplifies the skinned mesh to 35,992 triangles and combines its embedded texture with idle, walking, running and talking tracks. It converts the hip axis and removes forward travel so the companion controls distance. The site loads the scene description lazily and fetches a 3,028,100-byte buffer. Only the FBX motions are used, so FBXLoader warnings about discarded skin weights on the unused FBX meshes do not affect the GLB skin.
+The preview also offers the [earlier beach character](companion-review/beach.webm) when its prepared files are available. The development server, validation and app build prepare the beach character if the original `lowpoly.zip` and `animations.zip` are in `char/`. These licensed archives and their generated model data are excluded from Git. Run `npm run companion:prepare` to force regeneration.
 
 ## Run locally
 
@@ -30,14 +28,17 @@ Install Playwright Chromium first if needed. The preview is a separate local Vit
 
 The existing Hostinger application root, Node adapter and single lockfile remain in place. The normal production build runs migrations. Use `build:app` for build-only verification. Nothing in the companion needs database tables or a service. The historical Football migrations remain unchanged. The route smoke test checks anonymous, member and administrator access in the built app.
 
-Set `PUBLIC_COMPANION=off` and restart the Node app to hide the character and controls. Set it to `still` for a stationary illustration. The default is on. The footer’s Hide companion button saves the visitor’s choice locally. Visitors who prefer reduced motion start with the illustration and can select Play walk to load the animated character.
+Set `PUBLIC_COMPANION=off` and restart the Node app to hide the character and controls. Set it to `still` for a stationary illustration. The default is on. The footer’s Hide companion button saves the visitor’s choice locally. Visitors who prefer reduced motion see the illustration until they explicitly select a destination. Animation stops again when the requested walk or interaction finishes.
 
 ## Edit the homepage trail
 
-- The three `data-trail` markers in `src/routes/+page.svelte` determine where the path crosses each section. The station fractions in `src/lib/pixel/path.ts` measure from the start of each crossing in walking order.
-- `src/lib/pixel/Trail.svelte` measures the page and moves one walker along the visible part of the trail. He approaches a fully visible station, performs its gesture once and idles there. Scrolling can change his destination. If he has left the screen, he walks back in from the corresponding edge. When no station fits, he waits on the visible trail. The walk pauses during a project, photo or About dialog. Use the play and pause button at the beginning of the trail to control it manually.
-- Edit the terrain in `ground.ts`, the campfire, synth and camera artwork in `Station.svelte`, and the companion’s gestures in `walker.ts`, all under `src/lib/pixel`.
-- Adjust `walkSpeedMultiplier` and `verticalSpeedMultiplier` in `src/lib/companion/characters/beach.ts`. The same walking multiplier sets stride timing and distance. `src/lib/companion/characters/site.ts` selects the model.
+- The four `data-trail` markers in `src/routes/+page.svelte` determine where the path crosses each section. The station fractions in `src/lib/pixel/Trail.svelte` measure from the start of each crossing in walking order.
+- The package’s [WindingTrail](../packages/companion/README.md#winding-trails) measures the page and moves one character along the entire path. The site passes its station list, artwork and gestures from `src/lib/pixel/Trail.svelte`. Click or tap the path to send him there. With the trail focused, arrow keys move the destination along the path. Choose a station to have him approach it, inspect a potion, play the keyboard, take a photo or post a letter, then idle and glance around. A new selection can interrupt a walk or gesture.
+- Double-click the trail to spawn at that point. Double-click a station to spawn beside it and interact once. With the path focused, Enter spawns at the selected destination. Reduced motion skips the burst. The [package action controller](../packages/companion/README.md#bind-events-to-companion-actions) handles event bindings and the spawn animation.
+- Scrolling keeps him on the trail. He walks every bend at the same pace, even offscreen. After a long scroll he can take a while to catch up. He stops with a margin above his hat or below his boots. He only visits a station on request. Opening a project, photo or About dialog temporarily pauses the animation.
+- The Contact postcard uses the same public links as About, in the order set by `about_links`, plus an optional email or URL from `site_settings.footer_contact`. With neither configured, the contact section and mailbox are hidden. The mailbox animation never sends a message.
+- Edit the terrain in `ground.ts`, the campfire, synth, camera and mailbox artwork in `Station.svelte`, and the companion’s gestures in `gestures.ts`, all under `src/lib/pixel`.
+- Adjust `speed` and `verticalSpeedMultiplier` in `src/lib/companion/characters/alchemist.ts`. The walking clip rate is calculated from speed, model scale and stride length. `src/lib/companion/characters/site.ts` selects the model.
 
 ## Replace the demo
 

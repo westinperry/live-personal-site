@@ -82,8 +82,34 @@ try {
     await page.getByRole('button', { name: 'Companion choices' }).click();
     await page.getByRole('button', { name: 'Wave' }).click();
     await expect(page.getByText('Hello there!')).toBeVisible();
+    await page.getByRole('button', { name: 'Show winding trail' }).click();
+    const walker = page.locator('.walker');
+    await expect(walker.locator('canvas')).toBeVisible({ timeout: 15000 });
+    await expect(page.locator('[data-station]')).toHaveCount(3);
+    await page.locator('[data-station=desk]').click();
+    await expect(walker).toHaveAttribute('data-phase', 'walking');
+    await page.locator('[data-station=lookout]').dblclick();
+    await expect(walker).toHaveAttribute('data-interacting', 'lookout');
+    await expect(walker).toHaveAttribute('data-phase', 'idle');
+    await page.getByRole('button', { name: 'Show desk' }).click();
+    await expect(walker).toHaveCount(0);
+    await page.getByRole('button', { name: 'Show free movement' }).click();
+    const pane = page.locator('[data-pane]');
+    await expect(walker.locator('canvas')).toBeVisible({ timeout: 15000 });
+    await expect(pane.locator('polyline')).toHaveCount(0);
+    await pane.getByRole('button', { name: 'Page control' }).click();
+    await expect(walker).toHaveAttribute('data-phase', 'idle');
+    await pane.click({ position: { x: 580, y: 405 } });
+    await expect(walker).toHaveAttribute('data-phase', 'walking');
+    await pane.dblclick({ position: { x: 245, y: 260 } });
+    await expect(walker).toHaveAttribute('data-phase', 'idle');
+    await expect(walker).toHaveCSS('transform', 'matrix(1, 0, 0, 1, 245, 260)');
+    await pane.locator('[data-station=tree]').dblclick();
+    await expect(walker).toHaveAttribute('data-interacting', 'tree');
+    await page.getByRole('button', { name: 'Close pane' }).click();
+    await expect(walker).toHaveCount(0);
     expect(errors).toEqual([]);
-    console.log('Packed example passed SSR, hydration, WebGL and Wave.');
+    console.log('Packed example passed SSR, hydration, WebGL, Wave, trail and free movement checks.');
   } finally {
     process.chdir(previous);
   }

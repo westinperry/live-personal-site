@@ -1,6 +1,6 @@
-import type { trail } from './path';
+import type { WindingPath } from '@westinperry/companion';
 
-export function paint(canvas: HTMLCanvasElement, route: ReturnType<typeof trail>, width: number, height: number) {
+export function paint(canvas: HTMLCanvasElement, route: WindingPath, width: number, height: number) {
   const scale = width < 620 ? 2 : 3;
   const ctx = canvas.getContext('2d');
   if (!ctx) return;

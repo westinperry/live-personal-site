@@ -1,7 +1,9 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { page } from '$app/state';
-  let { compact = false, about }: { compact?: boolean; about?: () => void } = $props();
+  let { compact = false, about, hasContact = false }: {
+    compact?: boolean; about?: () => void; hasContact?: boolean
+  } = $props();
 
   let ready = $state(false);
   onMount(() => { ready = true; });
@@ -25,6 +27,7 @@
       <button disabled={!ready} onclick={about}>About</button>
       <a href="#projects">Projects</a>
       <a href="#photos">Photos</a>
+      {#if hasContact}<a href="#contact">Contact</a>{/if}
     {/if}
     <button disabled={!ready} class="toggle" title="Switch between sunrise and sunset" onclick={toggleTheme}>
       <span class="sun" title="Switch to sunrise">
@@ -74,9 +77,13 @@
   @media(max-width:680px) {
     header { padding-inline:5vw; }
     .mark svg { width:clamp(32px,10vw,44px); }
-    nav { font-size:clamp(11px,3.3vw,14px); gap:3vw; }
+    nav { font-size:clamp(11px,3.2vw,14px); gap:2.3vw; }
     .toggle svg { width:18px; height:18px; }
     .login-link { padding:6px 8px; }
     .login-link svg { display:none; }
+  }
+  @media(max-width:350px) {
+    header { padding-inline:3vw; }
+    .login-link { padding-inline:6px; }
   }
 </style>
