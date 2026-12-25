@@ -40,20 +40,30 @@ export function dispose(root: Object3D) {
 
 export async function loadActor(actor: Character, signal: AbortSignal) {
   const manager = new LoadingManager();
-  let broken = false;
-  manager.onError = () => {
-    broken = true;
+  let unavailable: string | undefined;
+  manager.onError = (url) => {
+    unavailable ??= url;
   };
+  if (actor.model.startsWith('blob:')) {
+    // A file the visitor opened must not make requests of its own.
+    manager.setURLModifier((url) => {
+      if (/^(blob|data):/.test(url)) return url;
+      unavailable ??= url;
+      throw Error('Blocked ' + url);
+    });
+  }
   const loader = new GLTFLoader(manager);
   async function parse() {
     const response = await fetch(actor.model, { signal });
-    if (!response.ok) throw Error('Missing model');
+    if (!response.ok) throw Error(`Could not load ${actor.model} (HTTP ${response.status}).`);
+    if (response.headers.get('content-type')?.startsWith('text/html'))
+      throw Error(`${actor.model} returned a web page instead of a model. Check the path.`);
     const path = response.url.startsWith('blob:') ? '' : new URL('.', response.url).href;
     if (!actor.gltf) return loader.parseAsync(await response.arrayBuffer(), path);
     const [description, buffer] = await Promise.all([actor.gltf(), response.blob()]);
     signal.throwIfAborted();
     if (description.buffers.length !== 1 || description.buffers[0].byteLength !== buffer.size)
-      throw Error('Mismatched model buffer');
+      throw Error(`${actor.model} does not match the buffer length in its glTF description.`);
     const uri = URL.createObjectURL(buffer);
     try {
       const buffers = [{ byteLength: buffer.size, uri }];
@@ -65,7 +75,8 @@ export async function loadActor(actor: Character, signal: AbortSignal) {
   const gltf = await parse();
   const model = gltf.scene;
   try {
-    if (broken || signal.aborted) throw Error('Model unavailable');
+    signal.throwIfAborted();
+    if (unavailable) throw Error(`Could not load ${unavailable.slice(0, 200)}, which ${actor.model} uses.`);
     const clips = new Map(gltf.animations.map((clip) => [clip.name, clip]));
     const nodes = new Map<string, Object3D>();
     model.traverse((node) => {
@@ -75,7 +86,7 @@ export async function loadActor(actor: Character, signal: AbortSignal) {
     });
     function find(name: string) {
       const obj = nodes.get(name);
-      if (!obj) throw Error('Missing joint ' + name);
+      if (!obj) throw Error(`${actor.model} has no node named "${name}".`);
       return obj;
     }
     const joints: Record<string, Object3D> = {};
@@ -88,8 +99,11 @@ export async function loadActor(actor: Character, signal: AbortSignal) {
       socket.position.set(...value.offset);
       find(value.node).add(socket);
     }
-    for (const name of Object.values(actor.clips))
-      if (!clips.has(name)) throw Error('Missing clip ' + name);
+    for (const [key, name] of Object.entries(actor.clips)) {
+      if (clips.has(name)) continue;
+      const found = [...clips.keys()].join(', ') || 'none';
+      throw Error(`${actor.model} has no clip named "${name}", used for "${key}". Clips in the file: ${found}.`);
+    }
     model.scale.setScalar(actor.scale);
     model.position.y = actor.floor;
     model.rotation.y = actor.yaw;
@@ -141,6 +155,11 @@ export function addShadow(parent: Object3D, y = 0) {
   return root;
 }
 
+/** Stops without a prop have an empty root and need no shadow. */
+export function addPropShadow(root: Object3D) {
+  if (root.children.length || root instanceof Mesh) addShadow(root, -root.position.y);
+}
+
 export function waitingPoint(actor: Character, stop: Stop, stage: Stage) {
   const point = new Vector3(...(actor.approaches?.[stop.id] ?? stop.approach ?? [0.92, 0, 0]));
   point.add(stage.root.position);
@@ -159,9 +178,8 @@ export function arrive(
   const { body, blend, mixer, sockets, joints } = rig;
   const { root, prop } = stage;
   const timeline = new Timeline();
-  // Connected stations keep their shadows between visits.
   const shade = mode === 'connected' ? undefined : addShadow(body);
-  if (mode !== 'connected') addShadow(root, -root.position.y);
+  if (mode !== 'connected') addPropShadow(root);
   const waiting = waitingPoint(actor, stop, stage);
   const target = waiting.clone();
   target.x -= 0.23;
@@ -248,7 +266,7 @@ export function arrive(
         if (attached && prop?.parent && home) {
           const parent = prop.parent.getWorldQuaternion(new Quaternion());
           prop.quaternion.copy(parent.invert().multiply(home.getWorldQuaternion(new Quaternion())));
-          // Keep the same point on the prop in the palm while the wrist turns.
+          // Hold the prop at its grip point as the wrist turns.
           prop.position.copy(contact).multiply(prop.scale).applyQuaternion(prop.quaternion).negate();
         }
         if (event?.restore) {

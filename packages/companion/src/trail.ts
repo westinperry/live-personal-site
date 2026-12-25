@@ -1,9 +1,10 @@
 import { Group, Vector3, type OrthographicCamera, type Scene } from 'three';
 import type { PathLayout, Stage, Stop } from './anchors.js';
 import type { Character, Choice, Phase } from './core.js';
-import { addShadow, arrive, dispose, waitingPoint, type loadActor } from './renderer.js';
+import type { Resting } from './crop.js';
+import { addPropShadow, addShadow, arrive, dispose, waitingPoint, type loadActor } from './renderer.js';
 
-/** Keep one walker independent of the stations, including while both are offscreen. */
+/** Move one character between landings, or to a corner when none fits on screen. */
 export function createTrail(
   scene: Scene,
   view: OrthographicCamera,
@@ -20,7 +21,7 @@ export function createTrail(
   scene.add(walker);
   const stations = stages.map(({ root }) => {
     const group = new Group();
-    addShadow(root, -root.position.y);
+    addPropShadow(root);
     group.add(root);
     scene.add(group);
     return group;
@@ -34,10 +35,10 @@ export function createTrail(
 
   let local: ReturnType<typeof arrive> | undefined;
   let dock: number | undefined;
-  // Shared paths scroll with the document. A lone station uses a viewport path.
+  // Document position with several landings, viewport position with one.
   let pageY: number | undefined;
   let x = 0;
-  let parked = false;
+  let resting: Resting | undefined;
 
   function layout({ height, centers, single }: PathLayout, currentX = x) {
     const width = view.right * 2;
@@ -48,8 +49,6 @@ export function createTrail(
     return { origin, lane, inset: height / 2 };
   }
 
-  // Position the props and prepare document coordinates for the handoff.
-  // Only start the station's local animation once the walk actually ends.
   const cornerPose = { position: new Vector3(), yaw: -0.4 };
   function entryTarget(path: PathLayout, fromTop: boolean, currentX?: number) {
     const { index, centers, viewport, scroll } = path;
@@ -74,8 +73,7 @@ export function createTrail(
     const { origin, lane, inset } = layout(path);
 
     if (pageY === undefined) {
-      // Direct entry starts at the visible station. In a gap, approach
-      // from the closest end of the path instead of appearing in a corner.
+      // Start at the visible landing, or walk in from the closer edge of the screen.
       if (index !== null) {
         dock = index;
         pageY = centers[index] + scroll;
@@ -90,7 +88,7 @@ export function createTrail(
     if (dock !== undefined && dock !== index) {
       local?.leave();
       local = undefined;
-      dock = undefined;
+      dock = resting = undefined;
     }
 
     if (dock === undefined) {
@@ -98,14 +96,13 @@ export function createTrail(
       const outside = y <= -inset || y >= viewport + inset;
       const show = () => place(walker, x - body.position.x * view.zoom, y);
       if (!path.single && !settled && (outside || index === null)) {
-        // Don't chase the viewport during a fling. Continue scrolling with
-        // the document until we know where the reader has stopped.
+        // Wait until scrolling stops before choosing where to walk.
         show();
         status('arriving');
         return false;
       }
       if (outside) {
-        // Skip only the invisible distance. Always cross the edge on foot.
+        // Skip the offscreen distance and walk in from the edge.
         y = y < 0 ? -inset : viewport + inset;
         x = lane;
       }
@@ -120,7 +117,7 @@ export function createTrail(
       const dx = target - x;
       const distance = Math.hypot(dx, dy / (actor.verticalSpeedMultiplier ?? 1));
       if (distance > 0.5) {
-        parked = false;
+        resting = undefined;
         status('walking');
         dt *= actor.walkSpeedMultiplier ?? 1;
         const speed = actor.speed * view.zoom;
@@ -131,14 +128,13 @@ export function createTrail(
         const turn = Math.atan2(dx, dy) - body.rotation.y;
         body.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * Math.min(1, dt * 12);
         blend('walk');
-        // Only the step counts toward the stride, even when the page moves.
         mixer.update((distance * step) / (view.zoom * actor.speed));
         show();
         return true;
       }
       if (index === null) {
-        if (!parked) {
-          parked = true;
+        if (!resting) {
+          resting = { x, y };
           blend('idle');
           body.rotation.y = -0.4;
         }
@@ -150,7 +146,7 @@ export function createTrail(
       dock = index;
     }
 
-    parked = false;
+    resting = 'landing';
     pageY = centers[dock] + scroll;
     place(walker, origin, centers[dock]);
     local ??= arrive(rig, actor, stops[dock], stages[dock], status, 'connected');
@@ -162,6 +158,7 @@ export function createTrail(
   return {
     entryTarget,
     update,
+    get resting() { return resting; },
     action: (choice: Choice) => local?.action(choice) ?? false,
     destroy() {
       local?.leave();

@@ -1,8 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
 
-  // The parent is positioned at the character's feet. Its width sets the
-  // effect size. Keep the original canvas mounted across repeated spawns.
   let { progress, children }: { progress?: number; children: Snippet } = $props();
   const t = $derived(progress ?? 1);
   const pop = $derived(Math.min(1, t / .75));

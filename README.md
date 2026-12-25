@@ -174,3 +174,9 @@ Budget and Football have no active routes. Historical migrations 006_football.sq
 ## Interactive companion
 
 See the [local preview, verification and model replacement guide](docs/companion.md) and [workspace API](packages/companion/README.md). The homepage draws its trail in `src/lib/pixel` and loads the character through the companion package renderer. Set `PUBLIC_COMPANION=off` to hide the companion or `still` to use a static illustration.
+
+## Companion package
+
+The companion has its own repository, [westinperry/companion](https://github.com/westinperry/companion). Change it and publish it there.
+
+This site still builds from the copy in `packages/companion`, because the package is not on npm yet. After the first npm release, delete that copy and install `@westinperry/companion` from npm. Until then, make every change in both places.

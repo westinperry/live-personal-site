@@ -13,7 +13,6 @@
     onChange: (id: string, patch: Partial<StationConfig>) => void;
   } = $props();
 
-
   function update(patch: Partial<StationConfig>) {
     if (selected) onChange(selected.id, patch);
   }

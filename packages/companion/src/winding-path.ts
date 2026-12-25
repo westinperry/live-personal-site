@@ -1,18 +1,18 @@
-import { validateStationSteps, type StationEvent, type StationStep } from './station-interaction.js';
+import { validateStation, type StationEvent, type StationStep } from './station-interaction.js';
 import type { Group, Object3D } from 'three';
 
 export interface TrailStation {
   id: string;
   label: string;
-  /** Fraction of the entire trail, including bends. Does not consume a crossing. */
+  /** Position along the whole trail, from 0 to 1. */
   at?: number;
-  /** Fraction of this crossing, measured in travel order. Defaults to the center. */
+  /** Position along the next free crossing, from 0 to 1. Defaults to 0.5. */
   fraction?: number;
-  /** Interaction length in seconds. */
+  /** Seconds. Defaults to 3.6. */
   duration?: number;
-  /** Logical clip key from the character manifest. */
+  /** A key of the character's `clips`. */
   clip?: string;
-  /** Rotation toward the station in radians. */
+  /** Direction to face, in radians. 0 faces the viewer. */
   yaw?: number;
   gesture?: TrailGesture;
   steps?: readonly StationStep[];
@@ -31,9 +31,12 @@ type Sample = { x: number; y: number; d: number };
 export type WindingPath = ReturnType<typeof createWindingPath>;
 export type CustomWaypoint = { x: number; y: number };
 const tau = 2 * Math.PI;
+const MAX_SAMPLES = 65_536;
 
-// Both the pixel art and the walker use the same distance along the trail.
-// A vertical step takes longer because the scene is viewed from above.
+/**
+ * Build the default trail. `rows` are the y positions of its crossings.
+ * `vertical` below 1 makes vertical travel slower.
+ */
 export function createWindingPath(
   width: number,
   rows: readonly number[],
@@ -47,13 +50,12 @@ export function createWindingPath(
   for (const station of stations) {
     if (station?.at == null) crossings.push(station);
     if (!station) continue;
-    if (!station.id || ids.has(station.id)) throw new Error('Trail stations need unique, nonempty IDs');
-    ids.add(station.id);
+    validateStation(station, ids);
     if (station.at != null && station.fraction != null)
-      throw new Error('Choose either at for the trail or fraction for a crossing');
+      throw new Error(`Station "${station.id}" needs either at or fraction, not both`);
     const fraction = station.at ?? station.fraction ?? .5;
-    if (!(fraction >= 0 && fraction <= 1)) throw new RangeError('Station fraction must be between 0 and 1');
-    validateStationSteps(station);
+    if (!(fraction >= 0 && fraction <= 1))
+      throw new RangeError(`Station "${station.id}" needs a position between 0 and 1`);
   }
   const points: Sample[] = [];
   const stops: (Sample & { station: TrailStation })[] = [];
@@ -81,11 +83,10 @@ export function createWindingPath(
     const stop = Math.round(steps * (station?.fraction ?? .5));
     if (station && index && !stop) stops.push({ ...points.at(-1)!, station });
     const wave = (u: number) => Math.sin(tau * (1.75 * u + .32 * index)) * Math.sin(Math.PI * u);
-    // The preceding bend already includes the first point of the next row.
     for (let i = index === 0 ? 0 : 1; i <= steps; i++) {
       const u = i / steps;
       const x = x0 + u * (x1 - x0);
-      // Level the patch under each prop, including the approach from either side.
+      // Flatten the trail near a station.
       const flat = Math.min(1, Math.abs(i - stop) / Math.min(55, steps * .25));
       const level = station ? (1 + Math.cos(Math.PI * flat)) / 2 : 0;
       const elevation = wave(u) * (1 - level) + wave(stop / steps) * level;
@@ -164,12 +165,11 @@ function assemblePath(
     const gap = size * .29;
     let offset = gap;
     if (stop.station.at != null) {
-      // Keep the same screen-space gap on vertical stretches and use the
-      // other side if the requested approach falls beyond an endpoint.
+      // Stop beside the station, or on its other side near the end of the trail.
       const spacing = (sign: number) => {
         const available = sign > 0 ? stop.d : length - stop.d;
         let distance = gap;
-        // Use the actual chord, since a single approach can span a bend.
+        // Measure in a straight line, because the trail may bend here.
         for (let i = 0; i < 5 && distance <= available; i++) {
           const p = point(stop.d - sign * distance);
           const chord = Math.hypot(p.x - stop.x, p.y - stop.y);
@@ -189,14 +189,13 @@ function assemblePath(
   }
 
   function rest(cursor: number, size: number, top: number, bottom: number): TrailDestination | undefined {
-    // The trail coordinates are at the boots. Leave room for the hat above them.
+    // Trail points mark the feet, so leave room for the body above them.
     const margin = Math.min(size * .32, Math.max(0, (bottom - top - size * .86) / 2));
     const near = top + size * .8 + margin;
     const far = bottom - size * .06 - margin;
     const y = point(cursor).y;
     if (y >= near && y <= far) return { d: cursor };
-    // A winding row may enter the viewport several times. Pick the closest
-    // safe spot along the path, relaxing the margin only on short screens.
+    // Pick the closest visible point along the trail. Short screens get no margin.
     function closest(min: number, max: number) {
       let best: Sample | undefined;
       for (const p of points) {
@@ -212,8 +211,7 @@ function assemblePath(
   return { points, stops, start, length, point, nearest, approach, rest };
 }
 
-/** Build the same distance-sampled route used by the default winding trail
- * from normalized overlay coordinates. At-based stations work identically. */
+/** Build a trail through your own waypoints, given as fractions of `width` and `height`. */
 export function createCustomPath(
   width: number,
   height: number,
@@ -229,13 +227,11 @@ export function createCustomPath(
     throw new RangeError('Path smoothing must be between 0 and 1');
   const ids = new Set<string>();
   for (const station of stations) {
-    if (!station.id || ids.has(station.id)) throw new Error('Trail stations need unique, nonempty IDs');
-    ids.add(station.id);
+    validateStation(station, ids);
     if (station.at == null || station.fraction != null)
-      throw new Error('Custom path stations need an at position');
+      throw new Error(`Station "${station.id}" needs at, because it is on a custom path`);
     if (!Number.isFinite(station.at) || station.at < 0 || station.at > 1)
-      throw new RangeError('Station fraction must be between 0 and 1');
-    validateStationSteps(station);
+      throw new RangeError(`Station "${station.id}" needs a position between 0 and 1`);
   }
   const anchors = waypoints.map(({ x, y }) => {
     if (!Number.isFinite(x) || !Number.isFinite(y) || x < 0 || x > 1 || y < 0 || y > 1)
@@ -254,12 +250,13 @@ export function createCustomPath(
     }
     points.push({ x, y, d: length });
   };
+  const samplesPerSegment = Math.max(8, Math.floor(MAX_SAMPLES / Math.max(1, anchors.length - 1)));
   for (let segment = 0; segment < anchors.length - 1; segment++) {
     const p0 = anchors[Math.max(0, segment - 1)], p1 = anchors[segment];
     const p2 = anchors[segment + 1], p3 = anchors[Math.min(anchors.length - 1, segment + 2)];
     const chord = Math.hypot(p2.x - p1.x, (p2.y - p1.y) / vertical);
-    const samples = Math.min(4096, Math.max(smoothing ? 8 : 1, Math.ceil(chord / 2)));
-    // Clamp the control points, keeping the entire cubic inside the overlay.
+    const samples = Math.min(samplesPerSegment, Math.max(smoothing ? 8 : 1, Math.ceil(chord / 2)));
+    // Clamping the control points keeps the curve inside the container.
     const controls = (a: number, b: number, c: number, d: number, limit: number) => {
       const step = (c - b) / 3;
       const outgoing = b + (1 - smoothing) * step + smoothing * ((c - a) / 6);

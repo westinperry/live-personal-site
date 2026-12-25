@@ -93,38 +93,38 @@
   }
 </script>
 
-<div class="overlay" bind:this={surface}>
+<div class="overlay">
   <button type="button" class="surface" aria-label={drawing ? 'Place next waypoint' : 'Insert waypoint on stage'}
     onclick={add}></button>
-  {#if firstPoint}
-    <span class="handle start" style:left={firstPoint.x * 100 + '%'} style:top={firstPoint.y * 100 + '%'}>1</span>
-  {/if}
-  {#if !pending}
-    {#each path as point, index}
-      <button type="button" class="handle" aria-label={'Stage waypoint ' + (index + 1)} aria-pressed={selected === index}
-        style:left={point.x * 100 + '%'} style:top={point.y * 100 + '%'}
-        style:z-index={selected === index ? 3 : 2}
-        onclick={() => onSelect(index)} onkeydown={event => nudge(event, index)}
-        onpointerdown={event => startDrag(event, index)} onpointermove={moveDrag}
-        onpointerup={endDrag} onpointercancel={endDrag} onlostpointercapture={endDrag}>
-        {index + 1}
-      </button>
-    {/each}
-  {/if}
+  <div class="points" bind:this={surface}>
+    {#if firstPoint}
+      <span class="handle start" style:left={firstPoint.x * 100 + '%'} style:top={firstPoint.y * 100 + '%'}>1</span>
+    {/if}
+    {#if !pending}
+      {#each path as point, index}
+        <button type="button" class="handle" aria-label={'Stage waypoint ' + (index + 1)} aria-pressed={selected === index}
+          style:left={point.x * 100 + '%'} style:top={point.y * 100 + '%'}
+          style:z-index={selected === index ? 3 : 2}
+          onclick={() => onSelect(index)} onkeydown={event => nudge(event, index)}
+          onpointerdown={event => startDrag(event, index)} onpointermove={moveDrag}
+          onpointerup={endDrag} onpointercancel={endDrag} onlostpointercapture={endDrag}>
+          {index + 1}
+        </button>
+      {/each}
+    {/if}
+  </div>
 </div>
 
 <style>
-  .overlay { position:absolute; inset:0 var(--trail-inset, 9%); z-index:4; }
-  .surface {
-    position:absolute; inset:0 calc(-1 * var(--trail-inset, 9%) / .82);
-    width:auto; background:transparent; border:0; padding:0; cursor:crosshair;
-  }
+  .overlay { position:absolute; inset:0; z-index:4; }
+  .surface { position:absolute; inset:0; width:100%; background:transparent; border:0; padding:0; cursor:crosshair; }
+  .points { position:absolute; inset:0 var(--trail-inset, 5%); pointer-events:none; }
   .surface:focus-visible { outline:2px solid #ffdf97; outline-offset:-3px; }
   .handle {
     position:absolute; transform:translate(-50%, -50%); display:grid; place-items:center;
     min-width:28px; height:28px; padding:0 2px; background:#191b2c; color:#fff4dc;
     border:2px solid #ffecce; border-radius:50%; box-shadow:0 1px 4px #0009;
-    font:700 .72rem var(--mono, ui-monospace, monospace); cursor:grab; touch-action:none; user-select:none;
+    font:700 .72rem var(--mono, ui-monospace, monospace); cursor:grab; touch-action:none; user-select:none; pointer-events:auto;
   }
   .handle[aria-pressed=true], .handle.start { background:#ffdf97; color:#241a2a; border-color:#452a43; }
   .handle:active { cursor:grabbing; }

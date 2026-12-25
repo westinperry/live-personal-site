@@ -1,8 +1,8 @@
-import { validateStationSteps } from './station-interaction.js';
+import { validateStation } from './station-interaction.js';
 import type { TrailStation } from './winding-path.js';
 
 export type PanePoint = { x: number; y: number };
-/** Coordinates are fractions of the pane, measured from its upper left. */
+/** `x` and `y` run from 0 to 1, measured from the pane's top left corner. */
 export interface PaneStation extends TrailStation, PanePoint {
   at?: never;
   fraction?: never;
@@ -10,7 +10,7 @@ export interface PaneStation extends TrailStation, PanePoint {
 
 export type WalkingPane = ReturnType<typeof createWalkingPane>;
 
-/** Positions returned by the pane are in CSS pixels, anchored at the feet. */
+/** Lay out stations on an open area. Returned positions are the character's feet in CSS pixels. */
 export function createWalkingPane(
   width: number, height: number, stations: readonly PaneStation[] = [], size = 0, vertical = 1
 ) {
@@ -25,12 +25,10 @@ export function createWalkingPane(
   }
   const ids = new Set<string>();
   const stops = stations.map(station => {
-    if (!station.id || ids.has(station.id)) throw new Error('Pane stations need unique, nonempty IDs');
-    ids.add(station.id);
-    validateStationSteps(station);
+    validateStation(station, ids);
     const { x, y } = station;
     if (!(x >= 0 && x <= 1 && y >= 0 && y <= 1))
-      throw new RangeError('Pane station coordinates must be between 0 and 1');
+      throw new RangeError(`Station "${station.id}" needs x and y between 0 and 1`);
     return { ...point(x * width, y * height), station };
   });
 

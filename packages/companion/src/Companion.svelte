@@ -1,7 +1,13 @@
+<script module lang="ts">
+  // Vite holds on to the scope that calls import(). At module level that scope has no component in it.
+  const loadScene = () => import('./Scene.svelte');
+</script>
+
 <script lang="ts">
   import { onMount, tick } from 'svelte';
   import type { Anchors, PathLayout, Stop } from './anchors.js';
   import { destination, resolveCorner, supported, type Character, type EntryCorner, type PageEntry, type Phase } from './core.js';
+  import { restingCrop, type Resting } from './crop.js';
   import type { Entrance } from './entrance.js';
   import type SceneComponent from './Scene.svelte';
 
@@ -38,7 +44,18 @@
   const linked = $derived(!!path);
   let lastPage: string | number | undefined;
   let entry = $state.raw<Entrance>();
-  let lastStation: symbol | undefined;
+  let lastStation: HTMLElement | undefined;
+  let resting = $state.raw<Resting>();
+  const crop = $derived(path && !entry ? restingCrop(path, resting) : undefined);
+  /** Position of the canvas relative to the landing. */
+  const area = $derived.by(() => {
+    if (path?.single) {
+      const { left, top, width, height } = crop
+        ?? { left: 0, top: 0, width: path.single.viewport, height: path.viewport };
+      return { left: left - path.single.left, top: top - path.centers[0] + path.height / 2, width, height };
+    }
+    if (entry) return { left: -entry.left, top: -entry.top, width: entry.viewportWidth, height: entry.viewportHeight };
+  });
   let walk = $state(false);
   let phase = $state<Phase>('suspended');
   let menu = $state(false);
@@ -56,6 +73,16 @@
     return dialogue && phase === 'idle' ? 'talking' : phase;
   });
   let measure = () => {};
+
+  $effect(() => {
+    actor;
+    failed = false;
+  });
+
+  function fail(error: unknown) {
+    failed = true;
+    console.error('[companion]', error);
+  }
 
   onMount(() => {
     const motion = matchMedia('(prefers-reduced-motion: reduce)');
@@ -80,7 +107,8 @@
   });
 
   $effect(() => {
-    const entries = $anchors;
+    const entries = [...$anchors].sort((a, b) =>
+      a.node.compareDocumentPosition(b.node) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1);
     const page = pageKey ?? location.pathname;
     if (lastPage !== page) {
       lastStation = undefined;
@@ -113,7 +141,7 @@
         corner: entry?.corner ?? resolveCorner(entryCorner, column, innerWidth, innerHeight),
         left: column.left,
         top: column.top,
-        // Standalone art occupies 55% of the landing with a 150% canvas.
+        // See the .art widths below.
         width: single ? innerWidth : connect ? column.width : column.width * 0.55 * 1.5,
         height: connect ? innerHeight : column.height,
         viewportWidth: innerWidth,
@@ -123,12 +151,12 @@
     function read(settled = false) {
       frame = 0;
       const spots = entries
-        .map(({ key, node, stop }) => {
+        .map(({ node, stop }) => {
           const { top, bottom, left, width, height } = node.getBoundingClientRect();
-          return { key, stop, top, bottom, left, width, height };
+          return { node, stop, top, bottom, left, width, height };
         })
         .filter((s) => s.width && s.height);
-      // Scroll offsets can round to a device pixel at scrollIntoView boundaries.
+      // Scroll positions can be off by part of a device pixel.
       const tolerance = 0.5 / devicePixelRatio;
       const full = spots.filter((s) => s.top >= -tolerance && s.bottom <= innerHeight + tolerance);
       const previous = spots.find((s) => s.stop === active);
@@ -142,25 +170,22 @@
             read();
           }, 120);
         }
-        // Keep the current station only while the whole landing fits.
-        // A clipped prop can scroll away while the actor walks to safety.
         const station = destination(full, innerHeight, end, previous);
         const column = station ?? spots[0];
         path = {
           stops,
-          single: single ? { left: column.left, width: column.width } : undefined,
+          single: single ? { left: column.left, width: column.width, viewport: innerWidth } : undefined,
           centers: spots.map((s) => s.top + s.height / 2),
           index: station ? spots.indexOf(station) : null,
           height: column.height,
           viewport: innerHeight,
-          // A single landing moves with the page, but its walker travels
-          // between the landing and the corner in viewport coordinates.
+          // With one landing the character walks in viewport coordinates.
           scroll: single ? 0 : scrollY,
           settled: !timer
         };
         walk = false;
         active = station?.stop;
-        if (station) lastStation = station.key;
+        if (station) lastStation = station.node;
         measureEntry(column);
         position = style(column) +
           `;--track-top:${-column.top}px;--track-height:${innerHeight}px`;
@@ -170,11 +195,10 @@
       path = undefined;
       const next = destination(entry && full.length ? full : spots, innerHeight, end, previous);
       if (entry && (next || previous)) {
-        // Keep walking across standalone landings, including repeated props.
         const target = next ?? previous!;
         active = target.stop;
         pending = target.stop;
-        lastStation = target.key;
+        lastStation = target.node;
         measureEntry(target);
         position = style(target);
         return;
@@ -187,11 +211,11 @@
       if (next?.stop !== pending) {
         clearTimeout(timer);
         pending = next?.stop;
-        // Recheck both rectangles after settling, before starting any animation.
+        // Measure again once scrolling settles.
         if (pending) timer = window.setTimeout(() => read(true), 120);
       } else if (settled && next) {
-        walk = !hidden && !still && lastStation !== undefined && lastStation !== next.key;
-        lastStation = next.key;
+        walk = !hidden && !still && lastStation !== undefined && lastStation !== next.node;
+        lastStation = next.node;
         position = style(next);
         active = next.stop;
         measureEntry(next);
@@ -238,7 +262,7 @@
 
   $effect(() => {
     if ((current || linked) && !still && !Scene)
-      import('./Scene.svelte').then((m) => (Scene = m.default)).catch(() => (failed = true));
+      loadScene().then((m) => (Scene = m.default)).catch(fail);
   });
   $effect(() => {
     const stop = current;
@@ -305,15 +329,15 @@
   {#if !hidden}
     <div class="art">
       {#if Scene && !still}
-        <svelte:boundary onerror={() => (failed = true)}>
+        <svelte:boundary onerror={fail}>
           <div
             aria-hidden="true"
             style:visibility={ready ? 'visible' : 'hidden'}
-            style:position={entry ? 'absolute' : undefined}
-            style:left={path?.single ? -path.single.left + 'px' : entry ? -entry.left + 'px' : undefined}
-            style:top={entry ? -entry.top + 'px' : undefined}
-            style:width={path?.single ? '100vw' : entry ? entry.viewportWidth + 'px' : undefined}
-            style:height={entry ? entry.viewportHeight + 'px' : undefined}
+            style:position={area && 'absolute'}
+            style:left={area && area.left + 'px'}
+            style:top={area && area.top + 'px'}
+            style:width={area && area.width + 'px'}
+            style:height={area && area.height + 'px'}
           >
             <Scene
               bind:this={scene}
@@ -322,6 +346,8 @@
               {walk}
               {path}
               {entry}
+              {crop}
+              rested={(value) => (resting = value)}
               entered={() => {
                 entry = undefined;
                 measure();
@@ -335,7 +361,7 @@
                 phase = value;
                 ready = value !== 'suspended';
               }}
-              fail={() => (failed = true)}
+              {fail}
             />
           </div>
         </svelte:boundary>
@@ -404,12 +430,11 @@
     height: 100%;
     object-fit: contain;
   }
-  /* Extend the drawing surface into the empty space to the right during travel. */
+  /* The canvas is wider than the landing so the character can walk in from the right. */
   .art > div {
     width: 150%;
   }
-  /* On a shared path only the controls follow the selected landing.
-     The same canvas spans the clear column between all stations. */
+  /* With `connected`, one canvas covers the column beside all the landings. */
   .linked .art {
     inset: 0;
   }

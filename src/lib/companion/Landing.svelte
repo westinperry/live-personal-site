@@ -11,7 +11,7 @@
 </script>
 
 {#if enabled}
-  <div class="landing" data-landing={stop.id} use:anchors.register={stop}></div>
+  <div class="landing" data-landing={stop.id} {@attach anchors.register(stop)}></div>
 {/if}
 
 <style>

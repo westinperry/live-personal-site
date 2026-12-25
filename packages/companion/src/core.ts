@@ -3,7 +3,7 @@ import type { Group, Object3D } from 'three';
 export type Point = [number, number, number];
 export interface Character {
   model: string;
-  /** Optional glTF description for a separately hosted binary buffer. */
+  /** Load the glTF JSON separately when `model` is a raw binary buffer. */
   gltf?: () => Promise<{ buffers: { byteLength: number }[] }>;
   scale: number;
   floor: number;
@@ -26,7 +26,7 @@ export interface Character {
 export interface Step {
   clip: string;
   duration: number;
-  /** Fire once, in chronological order, even if a frame spans several events. */
+  /** List events in time order. Each fires once. */
   events?: { marker: string; attach?: string; restore?: boolean }[];
 }
 export interface Choice {
@@ -56,7 +56,7 @@ export function supported(actor: Character, choice: Choice) {
   return (
     choice.steps?.every(
       (step) =>
-        actor.clips[step.clip] &&
+        Object.hasOwn(actor.clips, step.clip) &&
         step.duration > 0 &&
         step.events?.every((event) => {
           const time = actor.markers?.[event.marker];
@@ -64,7 +64,7 @@ export function supported(actor: Character, choice: Choice) {
             time != null &&
             time >= 0 &&
             time <= step.duration &&
-            (!event.attach || actor.sockets[event.attach])
+            (!event.attach || Object.hasOwn(actor.sockets, event.attach))
           );
         }) !== false
     ) ?? true
@@ -78,7 +78,7 @@ export function destination<T extends { top: number; bottom: number }>(
   current?: T
 ) {
   const visible = spots.filter((s) => s.bottom > 0 && s.top < height);
-  // Stay put through overlap, even if the next station crosses the reading line.
+  // Keep the current landing until it leaves the viewport.
   if (current && visible.includes(current)) return current;
   if (end) return visible.at(-1);
   const distance = (s: T) =>
@@ -86,7 +86,7 @@ export function destination<T extends { top: number; bottom: number }>(
   return visible.sort((a, b) => distance(a) - distance(b))[0];
 }
 
-/** Owns a single action, including consumer cleanup and partial-frame markers. */
+/** Runs the steps of one action and fires its markers in order, even on slow frames. */
 export class Timeline {
   private queue: Step[] = [];
   private time = 0;
@@ -149,7 +149,7 @@ export class Timeline {
   }
 }
 
-/** Dispose late resources after navigation or unmount. */
+/** Await a resource, or dispose it if the signal aborted in the meantime. */
 export async function acquire<T>(pending: Promise<T>, signal: AbortSignal, dispose: (item: T) => void) {
   const result = await pending;
   if (!signal.aborted) return result;

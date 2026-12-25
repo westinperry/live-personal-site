@@ -1,6 +1,6 @@
 import { Euler, MathUtils, Quaternion, Vector3, type OrthographicCamera, type Object3D } from 'three';
 
-/** Briefly glance at the viewer or a snapshot of the mouse, then resume the idle pose. */
+/** Turn the head toward the viewer or the mouse now and then while idle. */
 export function idleGaze(
   joints: Record<string, Object3D>,
   view: OrthographicCamera,
@@ -31,7 +31,7 @@ export function idleGaze(
   function turn(bone: Object3D, amount: number) {
     bone.parent!.getWorldQuaternion(parent);
     rotation.identity().slerp(correction, amount);
-    // Convert the world-space correction into this joint's local frame.
+    // Convert the correction from world space to the bone's local space.
     rotation.multiply(parent).premultiply(parent.invert());
     bone.quaternion.premultiply(rotation);
   }
@@ -46,9 +46,8 @@ export function idleGaze(
     const mouse = random() < 0.55 ? pointer() : undefined;
     if (mouse) {
       head.getWorldPosition(direction).project(view);
-      // Convert the pointer offset to scene units, limiting the neck's range.
-      const dx = (mouse.x - direction.x) * view.right / view.zoom;
-      const dy = (mouse.y - direction.y) * view.top / view.zoom;
+      const dx = (mouse.x - direction.x) / view.projectionMatrix.elements[0];
+      const dy = (mouse.y - direction.y) / view.projectionMatrix.elements[5];
       yaw += Math.atan2(dx, 4) * 0.75;
       pitch += Math.atan2(dy, Math.hypot(dx, 4)) * 0.6;
     }

@@ -124,9 +124,9 @@
   <input id="custom-model-file" type="file" accept=".glb,model/gltf-binary" onchange={selectModel} />
   {#if config.character === 'Custom' && !customActor && config.custom}
     <p>Reattach <strong>{config.custom.file}</strong> to restore the saved model. The file stays in this browser.</p>
-    <p>Saved clips: {Object.entries(config.custom.clips).map(([role, name]) => `${role} → ${name}`).join(', ')}</p>
+    <p>Saved clips: {Object.entries(config.custom.clips).map(([role, name]) => `${role} is ${name}`).join(', ')}</p>
   {:else}
-    <p>Choose a self-contained animated model. The file stays in this browser.</p>
+    <p>Choose an animated model with its textures and data in one file. The file stays in this browser. A faulty or malicious model can slow down or crash the page, so open only models you trust.</p>
   {/if}
 
   {#if modelFile && draftOrigin === config.custom}

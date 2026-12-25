@@ -38,6 +38,9 @@ export type CompanionConfig = {
   };
 };
 
+const MAX_STATIONS = 256;
+const MAX_STEPS = 64;
+
 function object(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
@@ -96,7 +99,9 @@ function validate(config: unknown): asserts config is CompanionConfig {
     throw Error('Invalid companion behavior.');
   }
 
-  if (!Array.isArray(config.stations)) throw Error('Expected a list of stations.');
+  if (!Array.isArray(config.stations) || config.stations.length > MAX_STATIONS) {
+    throw Error(`Expected a list of up to ${MAX_STATIONS} stations.`);
+  }
   const ids = new Set<string>();
   for (const station of config.stations) {
     if (!fields(station, ['id', 'label', 'kind', 'at', 'x', 'y', 'clip', 'duration', 'yaw', 'steps']) ||
@@ -107,7 +112,9 @@ function validate(config: unknown): asserts config is CompanionConfig {
     }
     ids.add(station.id);
     if (station.steps === undefined) continue;
-    if (!Array.isArray(station.steps) || !station.steps.length) throw Error('A station sequence needs at least one step.');
+    if (!Array.isArray(station.steps) || !station.steps.length || station.steps.length > MAX_STEPS) {
+      throw Error(`A station sequence needs between 1 and ${MAX_STEPS} steps.`);
+    }
     for (const step of station.steps) {
       if (!fields(step, ['duration', 'clip', 'yaw', 'event']) || !positive(step.duration) ||
           !optional(step.clip, nonempty) || !optional(step.yaw, finite) || !optional(step.event, nonempty)) {

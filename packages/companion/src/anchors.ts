@@ -1,3 +1,4 @@
+import type { Attachment } from 'svelte/attachments';
 import { writable } from 'svelte/store';
 import type { Group, Object3D } from 'three';
 import type { Choice, Point, Step, Timeline } from './core.js';
@@ -19,7 +20,7 @@ export interface Stop {
   id: string;
   actions: Choice[];
   link?: { href: string; label: string };
-  /** Fresh instance for each arrival. The renderer owns the returned resources. */
+  /** Return a new stage on every call. The companion disposes it. */
   create?: () => Promise<Stage>;
   approach?: Point;
   yaw?: number;
@@ -27,37 +28,31 @@ export interface Stop {
 }
 
 export function createAnchors() {
-  const entries = new Map<symbol, { key: symbol; node: HTMLElement; stop: Stop }>();
+  const entries = new Map<HTMLElement, { node: HTMLElement; stop: Stop }>();
   const { subscribe, set } = writable([...entries.values()]);
   return {
     subscribe,
-    register(node: HTMLElement, stop: Stop) {
-      const key = Symbol();
-      const update = (stop: Stop) => {
-        // Separate identity even when two elements use the same stop definition.
-        entries.set(key, { key, node, stop: { ...stop } });
+    /** Mark an element as a landing with `{@attach anchors.register(stop)}`. */
+    register: (stop: Stop): Attachment<HTMLElement> => (node) => {
+      // Copy the stop so two landings can share one definition.
+      entries.set(node, { node, stop: { ...stop } });
+      set([...entries.values()]);
+      return () => {
+        entries.delete(node);
         set([...entries.values()]);
-      };
-      update(stop);
-      return {
-        update,
-        destroy() {
-          entries.delete(key);
-          set([...entries.values()]);
-        }
       };
     }
   };
 }
 export type Anchors = ReturnType<typeof createAnchors>;
 
-/** Equal-sized stations in document order, aligned in one CSS column. */
+/** Landings in document order, measured in CSS pixels. */
 export interface PathLayout {
   stops: Stop[];
   centers: number[];
-  /** A lone landing keeps its original horizontal placement on a viewport-sized path. */
-  single?: { left: number; width: number };
-  /** No destination until a full landing is available. */
+  /** Set when the page has one landing. */
+  single?: { left: number; width: number; viewport: number };
+  /** The landing that fits in the viewport, or null. */
   index: number | null;
   scroll: number;
   settled: boolean;

@@ -63,7 +63,7 @@
         .join(', ')}.
     </p>{/if}
 {/each}
-<div class="spot" use:anchors.register={stop}></div>
+<div class="spot" {@attach anchors.register(stop)}></div>
 {#key actor}<Companion {actor} {anchors} {pageKey} {pageEntry} {entryCorner} />{/key}
 
 <style>

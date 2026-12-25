@@ -8,6 +8,7 @@ import { camera, fence, friend, laptop } from '../src/lib/companion/stops';
 import { camera as buildCamera } from '../src/lib/companion/props';
 import { arrive } from '../packages/companion/src/renderer';
 import type { PathLayout } from '../packages/companion/src/anchors';
+import { restingCrop } from '../packages/companion/src/crop';
 import { idleGaze } from '../packages/companion/src/gaze';
 import { walkIn } from '../packages/companion/src/entrance';
 import { createTrail } from '../packages/companion/src/trail';
@@ -290,15 +291,31 @@ describe('companion', () => {
     expect(scene.children).toHaveLength(0);
     expect(body.parent).toBeNull();
   });
+  it('draws only the area around a resting walker, and the whole viewport otherwise', () => {
+    const path: PathLayout = {
+      stops: [camera], single: { left: 100, width: 360, viewport: 1280 },
+      centers: [400], viewport: 800, height: 160, index: 0, scroll: 0, settled: true
+    };
+    const contains = (x: number, y: number, crop = restingCrop(path, 'landing')!) =>
+      x > crop.left && x < crop.left + crop.width && y > crop.top && y < crop.top + crop.height;
+    expect(restingCrop(path, undefined)).toBeUndefined();
+    expect(contains(100, 320) && contains(460, 480)).toBe(true);
+    const corner = { x: 1226, y: 708 };
+    expect(restingCrop(path, corner)).toBeUndefined();
+    const away = { ...path, centers: [-300], index: null };
+    expect(contains(corner.x, corner.y, restingCrop(away, corner))).toBe(true);
+    expect(restingCrop(away, corner)!.width).toBeLessThan(400);
+    expect(restingCrop({ ...path, single: undefined }, 'landing')).toBeUndefined();
+  });
   it('keeps the same prop registered at two independent stops', () => {
     const anchors = createAnchors();
-    const a = anchors.register({} as HTMLElement, camera);
-    const b = anchors.register({} as HTMLElement, camera);
+    const a = anchors.register(camera)({} as HTMLElement) as () => void;
+    const b = anchors.register(camera)({} as HTMLElement) as () => void;
     expect(get(anchors)).toHaveLength(2);
     expect(get(anchors)[0].stop).not.toBe(get(anchors)[1].stop);
-    a.destroy();
+    a();
     expect(get(anchors)).toHaveLength(1);
-    b.destroy();
+    b();
     expect(get(anchors)).toHaveLength(0);
   });
   it('disposes late loads after route teardown', async () => {
@@ -312,6 +329,7 @@ describe('companion', () => {
   it('handles missing animation, socket and reduced motion without starting', () => {
     expect(supported(robot, picture)).toBe(false);
     expect(supported({ ...rogue, sockets: {} }, picture)).toBe(false);
+    expect(supported(robot, { id: 'x', label: 'x', text: 'x', steps: [{ clip: 'constructor', duration: 1 }] })).toBe(false);
     expect(new Timeline().start(rogue, picture, true)).toBeUndefined();
     expect(laptop().actions[1].text).toContain('just yet');
   });

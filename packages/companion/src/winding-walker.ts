@@ -34,8 +34,7 @@ export async function createWalker(
   const feet = new Vector3().project(view);
   canvas.style.top = -((1 - feet.y) * 50) + '%';
   rig.body.rotation.y = .4;
-  // Let the head lead each glance and the body follow partway. Looking up
-  // toward the camera alternates with looking off to either side of the path.
+  // Alternate between looking at the viewer and looking to one side.
   let glanceIn = 0;
   let look = .65;
   let yaw = 0, pitch = 0;
@@ -51,14 +50,19 @@ export async function createWalker(
     return look * .52;
   }
   const pose = { joints: rig.joints, sockets: rig.sockets, actor: rig.body };
-  // Restore procedural rotations even on bones with no idle keyframes.
+  // The mixer does not reset bones that a clip leaves out, so undo gestures after each draw.
   const adjusted = Object.values(rig.joints)
     .map(joint => ({ joint, saved: joint.quaternion.clone() }));
+  const unknownClips = new Set<string>();
   return {
     speed: actor.speed * pace / (view.top - view.bottom),
     draw(dx: number, dy: number, elapsed: number, walking: boolean, station: TrailStation | undefined, progress: number, speed = 1, lookAround = true) {
       const clipKey = station?.clip;
-      const clip = clipKey && actor.clips[clipKey] ? clipKey : undefined;
+      const clip = clipKey && Object.hasOwn(actor.clips, clipKey) ? clipKey : undefined;
+      if (clipKey && !clip && !unknownClips.has(clipKey)) {
+        unknownClips.add(clipKey);
+        console.warn(`[companion] Station "${station.id}" uses clip "${clipKey}", which actor.clips does not define.`);
+      }
       rig.blend(walking ? 'walk' : clip ?? 'idle');
       const idle = !walking && !station;
       if (!idle) {

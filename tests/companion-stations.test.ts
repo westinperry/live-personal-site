@@ -75,3 +75,9 @@ it('keeps legacy gestures and the default duration for stations without steps', 
   expect(interaction.advance(1.8)).toBe(false);
   expect(interaction.complete).toBe(true);
 });
+
+it('names the station ID that appears twice', () => {
+  const desk = { id: 'desk', label: 'Desk' };
+  expect(() => createWindingPath(300, [50, 200], [desk, desk])).toThrow('"desk"');
+  expect(() => createWalkingPane(300, 200, [{ ...desk, x: .1, y: .5 }, { ...desk, x: .9, y: .5 }])).toThrow('"desk"');
+});

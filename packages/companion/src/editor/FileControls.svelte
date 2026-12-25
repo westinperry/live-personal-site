@@ -43,7 +43,7 @@
       if (next.character === 'Custom') {
         if (!next.custom) throw Error('A Custom character needs saved model settings.');
       } else if (!Object.hasOwn(characters, next.character)) {
-        throw Error(`Unknown character “${next.character}”.`);
+        throw Error(`Unknown character "${next.character}".`);
       }
 
       const sameModel = customActor && next.character === 'Custom' &&

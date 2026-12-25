@@ -1,8 +1,8 @@
 export type ActionFrame = { name: string; progress: number };
 
 /**
- * One controller per companion. The host owns coordinates and the animation
- * clock, so actions work with DOM paths as well as 3D world positions.
+ * Map events such as `click` to commands such as `walk`. Create one per character.
+ * `T` is whatever your scene uses as a destination.
  */
 export function createCompanionActions<T>(host: { walk: (to: T) => void; place: (to: T) => void }) {
   const actions = new Map<string, { run: (to: T) => void; duration: number }>();
@@ -10,7 +10,7 @@ export function createCompanionActions<T>(host: { walk: (to: T) => void; place: 
   let current: ActionFrame | undefined;
   let duration = 0;
 
-  /** Register a command with an optional visual phase measured in seconds. */
+  /** Add a command. `seconds` is the length of its visual effect. */
   function register(name: string, run: (to: T) => void, seconds = 0) {
     if (actions.has(name)) throw new Error('Duplicate companion action ' + name);
     if (!Number.isFinite(seconds) || seconds < 0) throw new RangeError('Invalid action duration');

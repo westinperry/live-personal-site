@@ -44,8 +44,8 @@ Set `PUBLIC_COMPANION=off` and restart the Node app to hide the character and co
 ## Edit the homepage trail
 
 - The four `data-trail` markers in `src/routes/+page.svelte` determine where the path crosses each section. The station fractions in `src/lib/pixel/Trail.svelte` measure from the start of each crossing in walking order.
-- The package’s [WindingTrail](../packages/companion/README.md#winding-trails) measures the page and moves one character along the entire path. The site passes its station list, artwork and gestures from `src/lib/pixel/Trail.svelte`. Click or tap the path to send him there. With the trail focused, arrow keys move the destination along the path. Choose a station to have him approach it, inspect a potion, play the keyboard, take a photo or post a letter, then idle and glance around. A new selection can interrupt a walk or gesture.
-- Double-click the trail to spawn at that point. Double-click a station to spawn beside it and interact once. With the path focused, Enter spawns at the selected destination. Reduced motion skips the burst. The [package action controller](../packages/companion/README.md#bind-events-to-companion-actions) handles event bindings and the spawn animation.
+- The package’s [WindingTrail](../packages/companion/docs/winding-trail.md) measures the page and moves one character along the entire path. The site passes its station list, artwork and gestures from `src/lib/pixel/Trail.svelte`. Click or tap the path to send him there. With the trail focused, arrow keys move the destination along the path. Choose a station to have him approach it, inspect a potion, play the keyboard, take a photo or post a letter, then idle and glance around. A new selection can interrupt a walk or gesture.
+- Double-click the trail to spawn at that point. Double-click a station to spawn beside it and interact once. With the path focused, Enter spawns at the selected destination. Reduced motion skips the burst. The [package action controller](../packages/companion/docs/custom-renderers.md#handle-clicks) handles event bindings and the spawn animation.
 - Scrolling keeps him on the trail. He walks every bend at the same pace, even offscreen. After a long scroll he can take a while to catch up. He stops with a margin above his hat or below his boots. He only visits a station on request. Opening a project, photo or About dialog temporarily pauses the animation.
 - The Contact postcard uses the same public links as About, in the order set by `about_links`, plus an optional email or URL from `site_settings.footer_contact`. With neither configured, the contact section and mailbox are hidden. The mailbox animation never sends a message.
 - Edit the terrain in `ground.ts`, the campfire, synth, camera and mailbox artwork in `Station.svelte`, and the companion’s gestures in `gestures.ts`, all under `src/lib/pixel`.
@@ -59,7 +59,7 @@ Set `PUBLIC_COMPANION=off` and restart the Node app to hide the character and co
 4. Add the candidate to the validator list in `scripts/validate-companion.ts` and selector in `preview/Preview.svelte`. Run validation and test contacts, interruption, mobile layout and still mode before changing the host. The validator checks the manifest and binary inventory. Visual inspection remains necessary for deformation and proportions.
 5. A future licensed `samoyed-v1.glb` belongs only in the About factory. Keep the tail and head motions coordinated with the hand and dispose stale results. No GLB upload route was added. The editor still accepts only JPEG, PNG and WebP.
 
-The code license needs an owner decision before publication. Deployment and npm publication remain separate owner steps.
+Deployment and [npm publication](https://github.com/westinperry/companion/blob/main/CONTRIBUTING.md#publish-a-release) are separate steps for the owner.
 
 ## Earlier cowboy walk
 

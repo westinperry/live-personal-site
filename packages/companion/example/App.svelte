@@ -1,5 +1,6 @@
 <script lang="ts">
   import { Companion, WindingTrail, createAnchors, type Character, type StationEvent, type Stop } from '@westinperry/companion';
+
   let winding = $state(false);
   let free = $state(false);
   let greeting = $state('');
@@ -16,11 +17,11 @@
   };
   const paneStations = [
     { id: 'tree', label: 'Greet', x: .22, y: .4, ...greet },
-    { id: 'pond', label: 'Wave', x: .75, y: .68, clip: 'hello', duration: 1.8 }
+    { id: 'pond', label: 'Wave', x: .75, y: .68, clip: 'hello', duration: 1.8, yaw: .2 }
   ];
   const stations = [
-    { id: 'desk', label: 'Greet', fraction: .65, clip: 'hello', duration: 1.8 },
-    { id: 'bridge', label: 'Hello', at: .5, clip: 'hello', duration: 1.8 },
+    { id: 'desk', label: 'Greet', fraction: .65, clip: 'hello', duration: 1.8, yaw: .2 },
+    { id: 'bridge', label: 'Hello', at: .5, clip: 'hello', duration: 1.8, yaw: .2 },
     null, null, null,
     { id: 'lookout', label: 'Wave', ...greet }
   ];
@@ -69,6 +70,6 @@
     <WindingTrail {actor} {stations} />
   </div>
 {:else}
-  <div style="width:min(100%,360px);height:170px" use:anchors.register={stop}></div>
+  <div style="width:min(100%,360px);height:170px" {@attach anchors.register(stop)}></div>
   <Companion {anchors} {actor} />
 {/if}

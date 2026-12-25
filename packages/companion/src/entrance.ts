@@ -2,7 +2,7 @@ import { Vector3, type OrthographicCamera } from 'three';
 import type { EntryCorner } from './core.js';
 import type { loadActor } from './renderer.js';
 
-/** The normal canvas bounds and the temporary drawing area for a page entrance. */
+/** The landing's bounds and the viewport, in CSS pixels, during a page entrance. */
 export interface Entrance {
   page: string | number;
   corner: Exclude<EntryCorner, 'nearest'>;
@@ -36,19 +36,17 @@ export function walkIn(
   blend('walk');
 
   function update(dt: number, layout = entry, goal = standing) {
-    // Keep the last rendered feet in viewport pixels. The station and even
-    // the walker's parent can move by a whole screen between frames.
+    // Track the feet in viewport pixels, because scrolling moves the landing between frames.
     body.position.copy(goal.position);
     body.getWorldPosition(feet).project(view);
     const targetX = (feet.x + 1) * layout.viewportWidth / 2;
     const targetY = (1 - feet.y) * layout.viewportHeight / 2;
     const dx = targetX - point.x;
     const dy = targetY - point.y;
-    // A vertical screen pixel takes more of a stride than a horizontal pixel.
     const distance = Math.hypot(dx, dy / verticalSpeedMultiplier);
     const speed = strideSpeed * view.zoom;
     const step = speed * dt;
-    // Advance by the actor's own travel, excluding scroll and target motion.
+    // Scrolling does not count as walking.
     mixer.update(Math.min(step, distance) / (view.zoom * strideSpeed));
     if (distance <= step) {
       body.rotation.y = goal.yaw;

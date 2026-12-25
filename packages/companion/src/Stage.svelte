@@ -1,8 +1,10 @@
 <script lang="ts">
+  import { onDestroy } from 'svelte';
   import { T, useTask, useThrelte } from '@threlte/core';
   import { OrthographicCamera, Group } from 'three';
   import { acquire, type Character, type Choice, type Phase } from './core.js';
   import { arrive, dispose, lighting, loadActor } from './renderer.js';
+  import type { Crop, Resting } from './crop.js';
   import { walkIn, type Entrance } from './entrance.js';
   import { idleGaze } from './gaze.js';
   import { createTrail } from './trail.js';
@@ -13,7 +15,9 @@
     walk,
     path,
     entry,
+    crop,
     entered,
+    rested,
     paused,
     status,
     fail
@@ -23,10 +27,12 @@
     walk: boolean;
     path?: PathLayout;
     entry?: Entrance;
+    crop?: Crop;
     entered: () => void;
+    rested: (value: Resting | undefined) => void;
     paused: boolean;
     status: (value: Phase) => void;
-    fail: () => void;
+    fail: (error: unknown) => void;
   } = $props();
   const { scene, size, invalidate, renderer } = useThrelte();
   const view = new OrthographicCamera(-1, 1, 1, -1, 0.01, 50);
@@ -36,8 +42,10 @@
   const lights = lighting();
   scene.add(lights);
   $effect(() => {
-    const { width, height } = entry ?? $size;
-    // Standalone scenes leave an extra third on the right for the approach.
+    const { width, height } = path?.single
+      ? { width: path.single.viewport, height: path.viewport }
+      : entry ?? $size;
+    // With several landings, the right third of the canvas is walking room.
     view.left = -width / 2;
     view.right = width / 2;
     view.bottom = -height / 2;
@@ -48,15 +56,23 @@
       : Math.min(artWidth / 3.5, (path?.height ?? height) / 2.95) || 1;
     view.position.x = path ? 0 : width / (6 * view.zoom);
     view.updateMatrixWorld();
-    // Expand the drawing area during a page entrance, keeping the same
-    // projection at the station. The connected canvas already spans its column.
     if (entry && !path?.single) {
       view.setViewOffset(width, height, -entry.left, path ? 0 : -entry.top,
         entry.viewportWidth, entry.viewportHeight);
+    } else if (crop) {
+      view.setViewOffset(width, height, crop.left, crop.top, crop.width, crop.height);
     } else {
       view.clearViewOffset();
     }
     invalidate();
+  });
+  const drawWidth = $derived(path?.single && (crop?.width ?? path.single.viewport));
+  const drawHeight = $derived(path?.single && (crop?.height ?? path.viewport));
+  $effect(() => {
+    if (!drawWidth || !drawHeight) return;
+    // Threlte resizes one frame late, which cuts off the character for that frame.
+    renderer.setSize(drawWidth, drawHeight);
+    renderer.render(scene, view);
   });
   let rig = $state.raw<Awaited<ReturnType<typeof loadActor>>>();
   let entrance: ReturnType<typeof walkIn> | undefined;
@@ -93,15 +109,15 @@
     const clearMouse = () => { mouse = undefined; };
     document.documentElement.addEventListener('pointerleave', clearMouse, { signal });
     window.addEventListener('blur', clearMouse, { signal });
-    canvas.addEventListener('webglcontextlost', fail, { signal: controller.signal });
+    canvas.addEventListener('webglcontextlost', () => fail(Error('The browser dropped the WebGL context.')), { signal });
     let owned: typeof rig;
     loadActor(actor, controller.signal)
       .then((result) => {
         if (controller.signal.aborted) return dispose(result.body);
         rig = owned = result;
       })
-      .catch(() => {
-        if (!controller.signal.aborted) fail();
+      .catch((error) => {
+        if (!controller.signal.aborted) fail(error);
       });
     return () => {
       controller.abort();
@@ -139,8 +155,8 @@
       moving = true;
       invalidate();
     };
-    prepare(stops ?? (here ? [here] : [])).catch(() => {
-      if (!signal.aborted) fail();
+    prepare(stops ?? (here ? [here] : [])).catch((error) => {
+      if (!signal.aborted) fail(error);
     });
     return () => {
       controller.abort();
@@ -154,13 +170,14 @@
       trail?.destroy();
       runtime = undefined;
       trail = undefined;
+      rested(undefined);
       moving = false;
       invalidate();
     };
   });
   $effect(() => {
     if (path) {
-      moving = true;
+      moving = moved = true;
       invalidate();
     }
   });
@@ -169,9 +186,18 @@
     moving = true;
     return true;
   }
+  const idleInterval = 1 / 24;
+  let elapsed = 0;
+  let moved = false;
   useTask(
     (delta) => {
-      const dt = Math.min(delta, 0.1);
+      elapsed += delta;
+      // Draw the idle clip at a lower rate, unless scrolling moved the landing.
+      if (idle && !moved && elapsed < idleInterval) return;
+      const dt = Math.min(elapsed, 0.1);
+      elapsed = 0;
+      moved = false;
+      invalidate();
       gaze?.restore();
       if (entry && rig && (runtime || (trail && path))) {
         if (!entrance) {
@@ -188,14 +214,17 @@
         entered();
         if (runtime) report('idle');
       }
-      if (trail && path) moving = trail.update(dt, path);
-      else if (runtime) moving = runtime.update(dt);
+      if (trail && path) {
+        moving = trail.update(dt, path);
+        rested(trail.resting);
+      } else if (runtime) moving = runtime.update(dt);
       const glancing = gaze?.update(dt, idle);
-      // Keep the breathing clip playing after the arrival blend finishes.
       if (idle || glancing) moving = true;
     },
-    { running: () => moving && !paused }
+    { running: () => moving && !paused, autoInvalidate: false }
   );
+  // Free the GPU memory now instead of at garbage collection.
+  onDestroy(() => renderer.forceContextLoss());
 </script>
 
 <T is={view} makeDefault manual />

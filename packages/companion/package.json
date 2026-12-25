@@ -1,9 +1,18 @@
 {
   "name": "@westinperry/companion",
   "version": "0.1.0",
+  "description": "Animated 3D characters that walk around your Svelte page.",
+  "keywords": ["svelte", "svelte5", "sveltekit", "three", "threejs", "threlte", "gltf", "glb", "3d", "character", "animation", "mascot"],
+  "homepage": "https://github.com/westinperry/companion#readme",
+  "bugs": "https://github.com/westinperry/companion/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/westinperry/companion.git"
+  },
+  "license": "MIT",
+  "author": "Westin Perry",
   "type": "module",
-  "license": "UNLICENSED",
-  "files": ["dist","example"],
+  "files": ["dist", "example"],
   "svelte": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
@@ -11,6 +20,18 @@
     "./editor": { "types": "./dist/editor/index.d.ts", "svelte": "./dist/editor/index.js", "default": "./dist/editor/index.js" },
     "./renderer": { "types": "./dist/renderer.d.ts", "default": "./dist/renderer.js" }
   },
-  "scripts": { "build": "svelte-package -i src", "prepack": "npm run build" },
-  "peerDependencies": { "@threlte/core": "^8.7.0", "three": "^0.187.0", "svelte": "^5.56.0", "@types/three": "^0.187.0" }
+  "scripts": {
+    "build": "svelte-package -i src",
+    "prepack": "npm run build"
+  },
+  "peerDependencies": {
+    "@threlte/core": "^8.7.0",
+    "@types/three": ">=0.172.0 <1",
+    "svelte": "^5.56.0",
+    "three": ">=0.172.0 <1"
+  },
+  "peerDependenciesMeta": {
+    "@types/three": { "optional": true }
+  },
+  "publishConfig": { "access": "public" }
 }

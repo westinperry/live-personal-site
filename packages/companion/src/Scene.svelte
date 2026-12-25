@@ -1,6 +1,7 @@
 <script lang="ts">
   import { Canvas } from '@threlte/core';
   import { NoToneMapping } from 'three';
+  import type { Crop, Resting } from './crop.js';
   import type { Entrance } from './entrance.js';
   import Stage from './Stage.svelte';
   import type { Character, Choice, Phase } from './core.js';
@@ -11,7 +12,9 @@
     walk,
     path,
     entry,
+    crop,
     entered,
+    rested,
     paused,
     status,
     fail
@@ -21,10 +24,12 @@
     walk: boolean;
     path?: PathLayout;
     entry?: Entrance;
+    crop?: Crop;
     entered: () => void;
+    rested: (value: Resting | undefined) => void;
     paused: boolean;
     status: (value: Phase) => void;
-    fail: () => void;
+    fail: (error: unknown) => void;
   } = $props();
   let stage: ReturnType<typeof Stage>;
   export function play(choice: Choice) {
@@ -33,5 +38,5 @@
 </script>
 
 <Canvas renderMode="on-demand" dpr={[1, 1.5]} shadows={false} toneMapping={NoToneMapping}>
-  <Stage bind:this={stage} {actor} {stop} {walk} {path} {entry} {entered} {paused} {status} {fail} />
+  <Stage bind:this={stage} {actor} {stop} {walk} {path} {entry} {crop} {entered} {rested} {paused} {status} {fail} />
 </Canvas>

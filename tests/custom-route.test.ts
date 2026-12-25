@@ -44,3 +44,10 @@ it('deduplicates consecutive waypoints and rejects invalid geometry', () => {
   expect(() => createCustomPath(100, 100, corners, [], NaN)).toThrow(RangeError);
   expect(() => createCustomPath(100, 100, [corners[0], { x: 1.5, y: 0 }])).toThrow(RangeError);
 });
+
+it('limits the detail of a path that crosses a tall page hundreds of times', () => {
+  const zigzag = Array.from({ length: 512 }, (_, i) => ({ x: i % 2, y: i % 2 }));
+  const route = createCustomPath(1200, 9000, zigzag, [], 1);
+  expect(route.points.length).toBeLessThan(70_000);
+  expect(route.length).toBeGreaterThan(511 * 9000);
+});

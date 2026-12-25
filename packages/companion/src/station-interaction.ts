@@ -15,18 +15,28 @@ export interface StationEvent {
   cue?: string;
 }
 
-export function validateStationSteps(station: TrailStation) {
-  if (station.duration != null && !(Number.isFinite(station.duration) && station.duration > 0)) throw new RangeError('Station duration must be positive and finite');
-  if (!station.steps) return;
-  if (!station.steps.length) throw new RangeError('Station steps cannot be empty');
-  for (const step of station.steps)
-    if (!(Number.isFinite(step.duration) && step.duration > 0)) throw new RangeError('Station step duration must be positive and finite');
+function validateTiming({ id, duration, steps }: TrailStation) {
+  const valid = (seconds: number) => Number.isFinite(seconds) && seconds > 0;
+  if (duration != null && !valid(duration))
+    throw new RangeError(`Station "${id}" needs a positive, finite duration`);
+  if (!steps) return;
+  if (!steps.length) throw new RangeError(`Station "${id}" has an empty steps array`);
+  if (!steps.every(step => valid(step.duration)))
+    throw new RangeError(`Every step of station "${id}" needs a positive, finite duration`);
 }
 
-/** First advance starts playback. Pass zero on arrival to dispatch the first cue immediately. */
+/** Check a station and add its ID to `seen`. */
+export function validateStation(station: TrailStation, seen: Set<string>) {
+  if (!station.id) throw new Error('Every station needs an ID');
+  if (seen.has(station.id)) throw new Error(`Station IDs must be unique, but "${station.id}" appears twice`);
+  seen.add(station.id);
+  validateTiming(station);
+}
+
+/** Play a station's steps. Call `advance(0)` on arrival to send the first events. */
 export function createStationInteraction(station: TrailStation) {
   const steps = station.steps;
-  validateStationSteps(station);
+  validateTiming(station);
   const durations = steps?.map(step => step.duration) ?? [station.duration ?? 3.6];
   let stepIndex = 0;
   let elapsed = 0;

@@ -20,7 +20,7 @@
     label, path, smoothing = 0, behavior, editable = false, onStationMove, onStationSelect, ...layout
   }: Layout & {
     actor: Character;
-    /** Live multiplier applied to both walking distance and stride rate. */
+    /** Walking speed multiplier. */
     speed?: number;
     onPhaseChange?: (phase: 'still' | 'spawning' | 'walking' | 'acting' | 'idle' | 'failed') => void;
     station?: Snippet<[TrailStation, boolean]>;
@@ -43,6 +43,8 @@
   const reduced = $derived(reducedMotion ?? prefersReducedMotion.current);
   let failed = $state(false);
   let interactive = $derived(showAgent && !still && !failed);
+  /** Stations still send their events when the character fails to load. */
+  const announces = $derived(showAgent && !still && !paused && failed);
   let manual = $state(false);
   let moving = $derived(interactive && !paused && (!reduced || manual));
   let overlay: HTMLDivElement;
@@ -64,15 +66,14 @@
   const phase = $derived(!target ? 'still' : spawning ? 'spawning' : !arrived ? 'walking' : active ? 'acting' : 'idle');
   $effect(() => { onPhaseChange?.(failed ? 'failed' : phase); });
   let playHere = (_action: TrailStation) => {};
-  /** Start an interaction where the character is standing, without travel. */
+  /** Play an action where the character stands. */
   export function playInteraction(action: TrailStation) {
     if (interactive && !paused) playHere(action);
   }
   let pathPoints = $derived(route?.points.map(p => Math.round(p.x) + ',' + Math.round(p.y)).join(' '));
 
   function select(event: MouseEvent, to: number | string | PanePoint) {
-    // The browser sends two clicks before dblclick. Let the first start
-    // walking immediately and let dblclick replace that destination.
+    // A double-click sends two clicks first. Act on the first and ignore the second.
     if (editable) {
       if (typeof to === 'string' && event.type === 'click' && event.detail === 0) onStationSelect?.(to);
       return;
@@ -88,7 +89,6 @@
   }
 
   function moveInPane(event: MouseEvent) {
-    // Listen on the parent so the transparent layer never blocks page controls.
     if (!pane || event.defaultPrevented || !(event.target instanceof Element)) return;
     if (event.target.closest('a, button, input, select, textarea, label, summary, video, audio, [contenteditable], [role="button"], [role="link"], [data-companion-ignore]')) return;
     const rect = overlay.getBoundingClientRect();
@@ -173,7 +173,7 @@
   });
 
   $effect(() => {
-    // Read the geometry inputs here to keep renderer ownership independent.
+    // Read what the geometry depends on, so a change updates it without reloading the model.
     actor; showAgent; loadGesture; smoothing; paint; ground;
     path?.forEach(point => { point.x; point.y; });
     if (layout.mode === 'pane') {
@@ -228,8 +228,12 @@
         walker = await createWalker(canvas, signal, character, gesture);
         if (signal.aborted) return;
         wake();
-      } catch {
-        if (!signal.aborted) failed = true;
+      } catch (error) {
+        if (signal.aborted) return;
+        failed = true;
+        console.error('[companion]', error);
+        // The visitor chose this station while the model was loading.
+        if (target?.station) announce(target.station.id);
       }
     }
 
@@ -244,7 +248,6 @@
     function samePosition(a: Position, b: Position) {
       return a.d === b.d && a.x === b.x && a.y === b.y;
     }
-    // Only the explicit spawn action may skip distance.
     function setTarget(next: Destination | undefined, selected: boolean) {
       interaction?.cancel();
       interaction = undefined;
@@ -264,9 +267,32 @@
       }
     });
 
+    function announce(id: string) {
+      const stop = (pane ?? route)?.stops.find(s => s.station.id === id);
+      if (!stop) return;
+      interaction?.cancel();
+      const current = interaction = createStationInteraction(stop.station);
+      active = stop.station;
+      let before = performance.now();
+      function tick(now: number) {
+        if (interaction !== current) return;
+        if (current.advance((now - before) / 1000)) {
+          before = now;
+          requestAnimationFrame(tick);
+        } else {
+          interaction = active = undefined;
+        }
+      }
+      tick(before);
+    }
+
     go = (to, event = 'click') => {
+      if (announces) {
+        if (typeof to === 'string' && event === 'click') announce(to);
+        return;
+      }
       if ((!route && !pane) || paused || !interactive || editable) return;
-      // A scroll event queued before this input must not cancel the new action.
+      // Ignore a scroll event that was queued before this click.
       previousTop = -overlay.getBoundingClientRect().top;
       const next: Destination | undefined = typeof to === 'string' ? approach(to)
         : typeof to === 'number' ? onTrail({ d: to }) : to;
@@ -291,8 +317,6 @@
 
     function advance(dt: number) {
       if (!target || !walker) return;
-      // The same clock drives the burst and the station gesture, so a
-      // paused or loading renderer cannot consume either animation.
       actionFrame = actions.advance(dt);
       if (actionFrame) return;
       if (arrived) {
@@ -356,15 +380,14 @@
         renderedX = x; renderedY = y;
       }
       if (playing && walker) {
-        // Keep advancing on a long scroll, but skip WebGL until the actor
-        // gets close to the viewport. The route can span the whole page.
+        // Keep walking offscreen, but draw only near the viewport.
         const screenY = y - (previousTop ?? 0);
         if (screenY >= -size && screenY <= innerHeight + size) {
           walker.draw(dx, dy, dt, !arrived && !spawning, interaction?.current, interaction?.progress ?? 0, pace, behavior?.idle !== 'still');
           loaded = true;
         }
         if (arrived && !active && !spawning && moving) {
-          // Keep the idle glance without waking on every monitor refresh.
+          // Draw the idle clip at a lower rate.
           idleTimer = setTimeout(() => {
             idleTimer = undefined;
             wake();
@@ -396,7 +419,7 @@
       const bottom = top + innerHeight;
       const scrolled = previousTop !== undefined && Math.abs(top - previousTop) > .5;
       previousTop = top;
-      // Keep explicit actions during automatic station selection and on non-scroll updates.
+      // Only a real scroll may interrupt something the visitor chose.
       if (!moving || (manual && (!scrolled || behavior?.autoInteract || behavior?.scroll === 'stay'))) return wake();
       if (behavior?.autoInteract && !editable) {
         const visibleStops = visibleStations(top);
@@ -423,10 +446,38 @@
       actionFrame = undefined;
       setTarget(next, false);
     }
-    function measure() {
+    let problem = '';
+    /** Log each problem once instead of on every resize. */
+    function report(level: 'warn' | 'error', message: string) {
+      if (message !== problem) console[level]('[companion] ' + message);
+      problem = message;
+    }
+    if (getComputedStyle(stage).position === 'static' && (stage === document.body || overlay.offsetParent !== stage))
+      report('warn', 'The parent of WindingTrail needs position: relative.');
+
+    let measured = '';
+    function measure(force = true) {
       const bounds = overlay.getBoundingClientRect();
       if (!bounds.width || !bounds.height) return;
       size = figure?.offsetWidth ?? 0;
+      const heights = rows.map(row => Math.round(row.getBoundingClientRect().top - bounds.top));
+      // The default trail depends on its crossings, not on the container's height.
+      const usesHeight = layout.mode === 'pane' || path || paint;
+      const inputs = [size, bounds.width, usesHeight ? bounds.height : '', ...heights].join();
+      if (!force && inputs === measured) return scroll();
+      measured = inputs;
+      try {
+        updateRoute(bounds, heights);
+      } catch (error) {
+        clearRoute();
+        report('error', error instanceof Error ? error.message : String(error));
+      }
+    }
+    function clearRoute() {
+      pane = route = undefined;
+      setTarget(undefined, false);
+    }
+    function updateRoute(bounds: DOMRect, heights: number[]) {
       if (layout.mode === 'pane') {
         const previous = pane;
         const next = createWalkingPane(bounds.width, bounds.height, layout.stations, size, vertical);
@@ -438,11 +489,13 @@
         cursor = scale(cursor);
         if (target) target = target.station ? approach(target.station.id) : scale(target);
       } else {
-        const heights = rows.map(row => Math.round(row.getBoundingClientRect().top - bounds.top));
-        if (!path && (!heights.length || heights.some((y, i) => i > 0 && y <= heights[i - 1]))) {
-          pane = route = undefined;
-          setTarget(undefined, false);
-          return;
+        if (!path && !heights.length) {
+          report('warn', 'WindingTrail found no data-trail elements in its parent. Add one for each crossing, or set path or mode="pane".');
+          return clearRoute();
+        }
+        if (!path && heights.some((y, i) => i > 0 && y <= heights[i - 1])) {
+          report('warn', 'Each data-trail element must be lower on the page than the one before it.');
+          return clearRoute();
         }
         const next = path
           ? createCustomPath(bounds.width, bounds.height, path,
@@ -465,7 +518,7 @@
       scroll();
     }
     resume = scroll;
-    const observer = new ResizeObserver(measure);
+    const observer = new ResizeObserver(() => measure(false));
     observer.observe(stage);
     observer.observe(overlay);
     rows.forEach(row => observer.observe(row.parentElement!));
@@ -515,7 +568,7 @@
         <span id={controlsId} hidden>{behavior?.spawn === 'disabled' ? 'Use the arrow keys to walk.' : 'Use the arrow keys to walk and Enter to spawn.'}</span>
       {:else if route}
         <svg class="hit" width="100%" height="100%">
-          <polyline points={pathPoints} fill="none" stroke="transparent" stroke-width="36"
+          <polyline class="track" points={pathPoints} fill="none" stroke="transparent" stroke-width="36"
             stroke-linecap="round" stroke-linejoin="round" role="slider" tabindex="0"
             aria-label={label ?? 'Companion destination along the trail'}
             aria-describedby={controlsId}
@@ -523,6 +576,7 @@
             onclick={clickPath} ondblclick={clickPath} onkeydown={moveByKey}>
             <desc id={controlsId}>{behavior?.spawn === 'disabled' ? 'Click or use the arrow keys to walk.' : 'Click to walk. Double-click to spawn, or use the arrow keys and press Enter.'}</desc>
           </polyline>
+          <polyline class="focus" points={pathPoints} fill="none" stroke-width="4" />
         </svg>
       {/if}
       {#if target && !arrived && !target.station && manual}
@@ -531,9 +585,9 @@
     {/if}
     {#each pane?.stops ?? route?.stops ?? [] as stop (stop.station.id)}
       {@const preview = drag?.id === stop.station.id ? drag : stop}
-      <button type="button" class="prop" data-station={stop.station.id} disabled={!interactive && !editable}
+      <button type="button" class="prop" data-station={stop.station.id} disabled={!interactive && !editable && !announces}
         class:chosen={target?.station?.id === stop.station.id && !arrived && !spawning}
-        aria-label={stop.station.label} title={interactive || editable ? stop.station.label : undefined}
+        aria-label={stop.station.label} title={interactive || editable || announces ? stop.station.label : undefined}
         style:left={preview.x + 'px'} style:top={preview.y + 'px'}
         onpointerdown={event => startDrag(event, stop.station.id, stop.x, stop.y)}
         onpointermove={moveDrag} onpointerup={endDrag} onpointercancel={endDrag} onlostpointercapture={endDrag}
@@ -554,7 +608,7 @@
   {/if}
   {#if showAgent}
     <div class="walker" aria-hidden="true" data-target={target?.station?.id} data-interacting={active?.id} data-failed={failed}
-      data-phase={phase} bind:this={figure}>
+      data-phase={phase} style:visibility={route || pane ? undefined : 'hidden'} bind:this={figure}>
       <SpawnEffect progress={spawning ? actionFrame?.progress : undefined}>
         <canvas bind:this={canvas} hidden={!loaded}></canvas>
         {#if !loaded}<img src={actor.art} alt="" />{/if}
@@ -576,9 +630,10 @@
   .finish { line-height:0; position:absolute; width:calc(var(--size) * .32); transform:translate(-50%, -100%); }
   .hit { position:absolute; inset:0; overflow:visible; }
   .hit[aria-hidden] { opacity:.8; }
-  .hit:not([aria-hidden]) polyline { pointer-events:stroke; cursor:pointer; outline:none; -webkit-tap-highlight-color:transparent; }
-  .hit polyline, .prop { touch-action:manipulation; user-select:none; }
-  .hit polyline:focus-visible { outline:none; stroke:var(--trail-focus, currentColor); stroke-opacity:.35; }
+  .track { pointer-events:stroke; cursor:pointer; outline:none; -webkit-tap-highlight-color:transparent; }
+  .track, .prop { touch-action:manipulation; user-select:none; }
+  .focus { visibility:hidden; stroke:var(--trail-focus, currentColor); }
+  .track:focus-visible + .focus { visibility:visible; }
   .marker {
     position:absolute; width:10px; height:10px; transform:translate(-50%, -50%) rotate(45deg);
     background:#fff6ba; border:2px solid #4c2b65; box-shadow:0 0 0 1px #ffe682;
@@ -587,7 +642,7 @@
     position:absolute; width:calc(var(--size) * .56); transform:translate(-50%, -105%);
     border:0; background:none; padding:0;
   }
-  .prop span { display:block; padding:.25em; background:Canvas; color:CanvasText; border:1px solid; border-radius:4px; }
+  .prop span { display:block; padding:.5em .25em; background:Canvas; color:CanvasText; border:1px solid; border-radius:4px; }
   .prop span.active { background:Highlight; color:HighlightText; }
   .prop:disabled { opacity:1; }
   .prop:enabled { pointer-events:auto; }
