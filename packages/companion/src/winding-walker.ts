@@ -56,7 +56,7 @@ export async function createWalker(
     .map(joint => ({ joint, saved: joint.quaternion.clone() }));
   return {
     speed: actor.speed * pace / (view.top - view.bottom),
-    draw(dx: number, dy: number, elapsed: number, walking: boolean, station: TrailStation | undefined, progress: number, speed = 1) {
+    draw(dx: number, dy: number, elapsed: number, walking: boolean, station: TrailStation | undefined, progress: number, speed = 1, lookAround = true) {
       const clipKey = station?.clip;
       const clip = clipKey && actor.clips[clipKey] ? clipKey : undefined;
       rig.blend(walking ? 'walk' : clip ?? 'idle');
@@ -67,7 +67,7 @@ export async function createWalker(
         yaw = pitch = 0;
       }
       const facing = walking ? Math.atan2(dx, dy)
-        : idle ? idleFacing(elapsed) : station?.at != null && station.yaw == null
+        : idle ? (lookAround ? idleFacing(elapsed) : rig.body.rotation.y) : station?.at != null && station.yaw == null
           ? Math.atan2(dx, dy) : (Math.sign(dx) || 1) * (station?.yaw ?? 1.45);
       const turn = facing - rig.body.rotation.y;
       rig.body.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * (1 - Math.exp(-elapsed * (idle ? 3.5 : 14)));
@@ -75,7 +75,7 @@ export async function createWalker(
       if (!walking) {
         for (const { joint, saved } of adjusted) saved.copy(joint.quaternion);
         if (station) (station.gesture ?? gesture)?.(pose, station, Math.sign(dx) || 1, progress);
-        else {
+        else if (lookAround) {
           rig.joints.head?.rotateY(yaw);
           rig.joints.head?.rotateX(pitch);
         }

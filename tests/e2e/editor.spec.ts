@@ -1,0 +1,94 @@
+import { readFile } from 'node:fs/promises';
+import { expect, test } from '@playwright/test';
+
+test('edits stations and a trail, then restores both from exported JSON', async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 900 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/playground');
+  await page.locator('[data-station=fire]').waitFor();
+
+  await page.getByRole('button', { name: 'Stations', exact: true }).click();
+  const markers = page.locator('[data-station]');
+  await expect(markers).toHaveCount(2);
+  await page.getByRole('button', { name: 'Add station' }).click();
+  await expect(markers).toHaveCount(3);
+  await page.getByLabel('Station label').fill('Lookout');
+  await page.getByLabel('Prop type').selectOption('synth');
+  await page.getByLabel('Interaction clip').selectOption('walk');
+  await page.getByLabel('Duration (s)').fill('4.5');
+  const position = page.getByLabel('Trail position (%)');
+  await position.fill('19');
+  await position.press('Tab');
+  const lookout = page.getByRole('button', { name: 'Lookout', exact: true });
+  const marker = await lookout.boundingBox();
+  if (!marker) throw new Error('Lookout station marker is unavailable');
+  const markerX = marker.x + marker.width / 2;
+  const markerY = marker.y + marker.height / 2;
+  await page.mouse.move(markerX, markerY);
+  await page.mouse.down();
+  await page.mouse.move(markerX + 64, markerY, { steps: 6 });
+  await page.mouse.up();
+  await expect(position).not.toHaveValue('19');
+  await position.fill('19');
+  await position.press('Tab');
+  await page.getByRole('button', { name: 'Campfire', exact: true }).click();
+  await expect(page.getByLabel('Station label')).toHaveValue('Campfire');
+
+  await page.getByRole('button', { name: 'Path', exact: true }).click();
+  const handles = page.getByRole('button', { name: /^Stage waypoint / });
+  const initialCount = await handles.count();
+  await page.getByRole('button', { name: 'Add waypoint' }).click();
+  await expect(handles).toHaveCount(initialCount + 1);
+  await page.getByRole('button', { name: 'Remove waypoint' }).click();
+  await expect(handles).toHaveCount(initialCount);
+  await page.getByRole('button', { name: 'Draw new trail' }).click();
+  const surface = page.getByRole('button', { name: 'Place next waypoint' });
+  const bounds = await surface.boundingBox();
+  if (!bounds) throw new Error('Waypoint surface is unavailable');
+  await surface.click({ position: { x: bounds.width * .23, y: bounds.height * .5 } });
+  await surface.click({ position: { x: bounds.width * .68, y: bounds.height * .72 } });
+  await page.getByRole('button', { name: 'Finish drawing' }).click();
+  await expect(handles).toHaveCount(2);
+  const horizontal = page.getByLabel('Horizontal (%)');
+  const originalHorizontal = await horizontal.inputValue();
+  const handle = await page.getByRole('button', { name: 'Stage waypoint 2' }).boundingBox();
+  if (!handle) throw new Error('Second waypoint handle is unavailable');
+  const handleX = handle.x + handle.width / 2;
+  const handleY = handle.y + handle.height / 2;
+  await page.mouse.move(handleX, handleY);
+  await page.mouse.down();
+  await page.mouse.move(handleX + 32, handleY, { steps: 4 });
+  await page.mouse.up();
+  await expect(horizontal).not.toHaveValue(originalHorizontal);
+  await horizontal.fill('62');
+  await horizontal.press('Tab');
+  await page.getByLabel('Smoothing').fill('0.24');
+
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Export JSON' }).click();
+  const exported = await (await download).path();
+  if (!exported) throw new Error('Configuration download is unavailable');
+
+  await page.getByRole('button', { name: 'Reset', exact: true }).click();
+  await expect(markers).toHaveCount(2);
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: 'Import JSON' }).click();
+  await (await chooser).setFiles({ name: 'companion.json', mimeType: 'application/json', buffer: await readFile(exported) });
+  await expect(page.getByText('Configuration imported.', { exact: true })).toBeVisible();
+  await expect(markers).toHaveCount(3);
+
+  await page.getByRole('button', { name: 'Stations', exact: true }).click();
+  await page.getByLabel('Station', { exact: true }).selectOption({ label: 'Lookout' });
+  await expect(page.getByLabel('Prop type')).toHaveValue('synth');
+  await expect(page.getByLabel('Interaction clip')).toHaveValue('walk');
+  await expect(page.getByLabel('Duration (s)')).toHaveValue('4.5');
+  await expect(page.getByLabel('Trail position (%)')).toHaveValue('19');
+  await page.getByRole('button', { name: 'Remove station' }).click();
+  await expect(markers).toHaveCount(2);
+
+  await page.getByRole('button', { name: 'Path', exact: true }).click();
+  await expect(handles).toHaveCount(2);
+  await page.getByRole('button', { name: 'Stage waypoint 2' }).click();
+  await expect(page.getByLabel('Horizontal (%)')).toHaveValue('62');
+  await expect(page.getByLabel('Smoothing')).toHaveValue('0.24');
+});

@@ -74,6 +74,8 @@ The default visuals are a dotted line and labeled buttons. Customize them with t
 - `loadGesture` lazily returns a `TrailGesture` function. It receives the pose, station, horizontal facing sign and normalized interaction progress after the mixer update. Joint rotations are restored after drawing. Keep Three.js in the lazy module.
 - `createWindingPath(width, rowHeights, stations, verticalSpeedMultiplier)` exposes the same path geometry, nearest point, station approaches and viewport resting positions to custom renderers without loading WebGL.
 
+For custom geometry, pass `path` with at least two distinct `{ x, y }` waypoints in overlay coordinates from 0 to 1. This overrides the crossing markers. Use `at` for all custom-path stations. Set `smoothing` from 0 (straight segments) to 1 (full cubic smoothing through every waypoint). `createCustomPath(width, height, waypoints, stations, smoothing, verticalSpeedMultiplier)` exposes the same geometry to custom renderers.
+
 ## Free movement on a 2D pane
 
 Set `mode="pane"` to use the entire positioned parent without a painted trail or crossing markers. The default mode is `trail`. The same character, gestures, station buttons, double-click spawn, scroll behavior and reduced-motion settings work in both modes.
@@ -96,6 +98,10 @@ For custom renderers, `createWalkingPane(width, height, stations, characterSize,
 On `WindingTrail`, the optional `speed` multiplier changes travel and stride rate together without reloading the model. It defaults to 1. Use `onPhaseChange` to observe `still`, `spawning`, `walking`, `acting`, `idle` or `failed`.
 
 With a component reference from `bind:this={companion}`, call `companion.playInteraction({ id: 'preview', label: 'Wave', clip: 'hello', duration: 2 })` to interrupt travel and play an action at the character’s current position. It accepts the same steps, gestures and callbacks as a station. It works in either movement mode.
+
+Pass a partial `behavior` object to change the defaults. `idle: 'still'` keeps the idle clip without procedural glances. `scroll: 'stay'` holds the walker in place on scroll. `spawn: 'disabled'` turns off pointer and keyboard spawning. `autoInteract: true` walks to a visible station on entry and chooses another when the previous station leaves the viewport. Manual actions take priority.
+
+Set `editable` to turn station buttons into drag handles. `onStationSelect(id)` receives pointer or keyboard selections. `onStationMove(id, position)` fires when a drag ends with `{ at }` on a trail or `{ x, y }` on a pane. Update the station prop to keep the new position. Route and station updates keep the actor loaded.
 
 ## Station interactions
 
@@ -201,3 +207,46 @@ A step may include `events: [{marker:'grip', attach:'right'}, {marker:'release',
 ## Distribution
 
 Runtime peers Svelte, Threlte and Three.js and the Three.js type declarations use MIT licenses. The source license for this package is pending owner selection. Keep it unpublished until licensed. From the workspace root run `npm run companion:pack-test` to build declarations, pack, install and exercise SSR and hydration in a temporary project.
+
+## Portable configuration and custom GLB files
+
+`parseCompanionConfig` and `stringifyCompanionConfig` validate a portable JSON config. It stores normalized pane coordinates and trail geometry, station behavior, and only a custom file name plus clip mappings; keep the actual file in your app's storage.
+
+```ts
+import { inspectGlb, createGlbCharacter, parseCompanionConfig, stringifyCompanionConfig, companionLayout } from '@westinperry/companion';
+const metadata = await inspectGlb(glbFile);
+const saved = stringifyCompanionConfig(config);
+const configAgain = parseCompanionConfig(saved);
+const props = companionLayout(configAgain); // spread into WindingTrail; pass actor separately
+const url = URL.createObjectURL(glbFile);
+const actor = createGlbCharacter(url, configAgain.custom!, '/companion.png');
+// Revoke only after the component has finished loading or is destroyed.
+```
+
+The host should persist the GLB file separately (for example in IndexedDB) and recreate its object URL on load. Revoke that URL when the owning component is destroyed. `behavior` is portable host policy: `idle` controls looking, `scroll` chooses following or staying, `spawn` enables the double-click action, and `autoInteract` controls station activation.
+
+## Optional editor controls
+
+Import the Svelte editor components through `@westinperry/companion/editor`. Keep `ModelControls` mounted while its tab is hidden so it retains the model's object URL.
+
+```svelte
+<script lang="ts">
+  import type { Character, CompanionConfig } from '@westinperry/companion';
+  import { FileControls, ModelControls } from '@westinperry/companion/editor';
+
+  let { initialConfig, characters }: {
+    initialConfig: CompanionConfig;
+    characters: Record<string, Character>;
+  } = $props();
+
+  let config = $state.raw<CompanionConfig>(initialConfig);
+  let customActor = $state.raw<Character>();
+</script>
+
+<FileControls bind:config bind:customActor {characters} />
+<ModelControls bind:config bind:customActor art="/companion-placeholder.svg" />
+```
+
+`ModelControls` accepts optional placeholder `art` and supplies a built-in illustration by default. `FileControls` uses `characters` to validate built-in names during import. `Stations` accepts optional `kinds` entries with `key` and `label` fields, in addition to the current stations, selection, animations, and editing callbacks. `PathEditor` provides the waypoint fields and drawing actions. Place `PathHandles` in the positioned scene and pass the same path and selection state to render and drag the waypoints.
+
+Theme the controls with `--paper`, `--ink`, `--border`, `--muted`, `--violet`, `--sans`, and `--mono`. Set `--trail-inset` on the scene to align its path handles with the trail renderer.

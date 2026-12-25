@@ -29,6 +29,7 @@ export type TrailGesture = (
 export type TrailDestination = { d: number; station?: TrailStation; facing?: number };
 type Sample = { x: number; y: number; d: number };
 export type WindingPath = ReturnType<typeof createWindingPath>;
+export type CustomWaypoint = { x: number; y: number };
 const tau = 2 * Math.PI;
 
 // Both the pixel art and the walker use the same distance along the trail.
@@ -110,6 +111,13 @@ export function createWindingPath(
     }
   });
 
+  return assemblePath(points, stops, stations, start, length);
+}
+
+function assemblePath(
+  points: Sample[], stops: (Sample & { station: TrailStation })[],
+  stations: readonly (TrailStation | null)[], start: number, length: number
+) {
   function point(d: number) {
     let lo = 0, hi = points.length - 1;
     while (hi - lo > 1) {
@@ -132,17 +140,21 @@ export function createWindingPath(
   stops.sort((a, b) => a.d - b.d);
 
   function nearest(x: number, y: number) {
-    // The painted line is sampled roughly every two CSS pixels.
-    let closest = points[0];
+    let closest = 0;
     let distance = Infinity;
-    for (const p of points) {
-      const squared = (x - p.x) ** 2 + (y - p.y) ** 2;
-      if (squared < distance) {
-        closest = p;
-        distance = squared;
+    for (let i = 1; i < points.length; i++) {
+      const a = points[i - 1], b = points[i];
+      const dx = b.x - a.x, dy = b.y - a.y;
+      const span = Math.hypot(dx, dy);
+      if (!span) continue;
+      const t = Math.max(0, Math.min(1, ((x - a.x) * (dx / span) + (y - a.y) * (dy / span)) / span));
+      const offset = Math.hypot(x - a.x - t * dx, y - a.y - t * dy);
+      if (offset < distance) {
+        closest = a.d + t * (b.d - a.d);
+        distance = offset;
       }
     }
-    return closest.d;
+    return closest;
   }
 
   function approach(id: string, cursor: number, size: number): TrailDestination | undefined {
@@ -198,4 +210,75 @@ export function createWindingPath(
   }
 
   return { points, stops, start, length, point, nearest, approach, rest };
+}
+
+/** Build the same distance-sampled route used by the default winding trail
+ * from normalized overlay coordinates. At-based stations work identically. */
+export function createCustomPath(
+  width: number,
+  height: number,
+  waypoints: readonly CustomWaypoint[],
+  stations: readonly TrailStation[] = [],
+  smoothing = 0,
+  vertical = 1
+) {
+  if (![width, height, vertical].every(value => Number.isFinite(value) && value > 0))
+    throw new RangeError('A custom path needs positive dimensions and vertical speed');
+  if (waypoints.length < 2) throw new RangeError('A custom path needs at least two waypoints');
+  if (!Number.isFinite(smoothing) || smoothing < 0 || smoothing > 1)
+    throw new RangeError('Path smoothing must be between 0 and 1');
+  const ids = new Set<string>();
+  for (const station of stations) {
+    if (!station.id || ids.has(station.id)) throw new Error('Trail stations need unique, nonempty IDs');
+    ids.add(station.id);
+    if (station.at == null || station.fraction != null)
+      throw new Error('Custom path stations need an at position');
+    if (!Number.isFinite(station.at) || station.at < 0 || station.at > 1)
+      throw new RangeError('Station fraction must be between 0 and 1');
+    validateStationSteps(station);
+  }
+  const anchors = waypoints.map(({ x, y }) => {
+    if (!Number.isFinite(x) || !Number.isFinite(y) || x < 0 || x > 1 || y < 0 || y > 1)
+      throw new RangeError('Custom waypoints must be normalized between 0 and 1');
+    return { x: x * width, y: y * height };
+  }).filter((point, index, all) => !index || point.x !== all[index - 1].x || point.y !== all[index - 1].y);
+  const points: Sample[] = [];
+  let length = 0;
+  const add = (x: number, y: number) => {
+    const p = points.at(-1);
+    if (p) {
+      const next = length + Math.hypot(x - p.x, (y - p.y) / vertical);
+      if (!Number.isFinite(next)) throw new RangeError('Custom path length must be finite');
+      if (next === length) return;
+      length = next;
+    }
+    points.push({ x, y, d: length });
+  };
+  for (let segment = 0; segment < anchors.length - 1; segment++) {
+    const p0 = anchors[Math.max(0, segment - 1)], p1 = anchors[segment];
+    const p2 = anchors[segment + 1], p3 = anchors[Math.min(anchors.length - 1, segment + 2)];
+    const chord = Math.hypot(p2.x - p1.x, (p2.y - p1.y) / vertical);
+    const samples = Math.min(4096, Math.max(smoothing ? 8 : 1, Math.ceil(chord / 2)));
+    // Clamp the control points, keeping the entire cubic inside the overlay.
+    const controls = (a: number, b: number, c: number, d: number, limit: number) => {
+      const step = (c - b) / 3;
+      const outgoing = b + (1 - smoothing) * step + smoothing * ((c - a) / 6);
+      const incoming = c - (1 - smoothing) * step - smoothing * ((d - b) / 6);
+      const clamp = (value: number) => Math.max(0, Math.min(limit, value));
+      return [clamp(outgoing), clamp(incoming)];
+    };
+    const [x1, x2] = controls(p0.x, p1.x, p2.x, p3.x, width);
+    const [y1, y2] = controls(p0.y, p1.y, p2.y, p3.y, height);
+    for (let i = segment ? 1 : 0; i <= samples; i++) {
+      const t = i / samples, u = 1 - t;
+      const cubic = (a: number, b: number, c: number, d: number) =>
+        a * u ** 3 + b * (3 * u * u * t) + c * (3 * u * t * t) + d * t ** 3;
+      if (i === samples) add(p2.x, p2.y);
+      else if (!smoothing) add(u * p1.x + t * p2.x, u * p1.y + t * p2.y);
+      else add(Math.min(width, cubic(p1.x, x1, x2, p2.x)),
+        Math.min(height, cubic(p1.y, y1, y2, p2.y)));
+    }
+  }
+  if (length <= 0) throw new RangeError('Custom path waypoints must not all be identical');
+  return assemblePath(points, [], stations, 0, length);
 }

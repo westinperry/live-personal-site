@@ -4,7 +4,14 @@ The default companion is BlockImagine’s Medieval Alchemist. The [model](../sta
 
 ## Playground
 
-Open **Playground** from the homepage or go to `/playground`. Choose an actor, try the trail or free movement, and change walk speed while the character moves. Select a clip and press **Play animation** to preview it in place. The controls only affect this scene. **Reset** restores the Alchemist at normal speed on the trail.
+Open **Playground** from the homepage or go to `/playground`. In **Scene**, choose a character, switch between **Trail** and **Free** movement, set the walk speed, and preview an animation in place.
+
+- In **Stations**, add a prop or select one from the stage or the station menu. Drag it along the trail or across the scene in Free mode. Edit its label, prop type, interaction clip, duration, or position.
+- In **Path**, draw a trail by placing waypoints on the stage. Drag, insert, or remove waypoints and adjust smoothing.
+- In **Behavior**, control idle movement, viewport following, the spawn shortcut, and whether stations trigger when they enter view.
+- In **Model**, open a local animated GLB, assign its idle and walk clips, and apply it to the scene. You can also map an interaction clip and adjust the model's scale, floor offset, and facing.
+
+Edits live on the open playground page. Use **Export JSON** to save a local configuration before reloading or leaving, and **Import JSON** to restore it later. JSON includes the model filename and clip assignments. Reattach the matching GLB in **Model** when restoring a custom character. **Reset** restores the default Alchemist scene.
 
 ## Optional beach character preview
 

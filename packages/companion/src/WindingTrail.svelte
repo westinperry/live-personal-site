@@ -2,9 +2,10 @@
   import { untrack, type Snippet } from 'svelte';
   import { prefersReducedMotion } from 'svelte/motion';
   import { createCompanionActions, type ActionFrame } from './actions.js';
+  import type { CompanionBehavior } from './config.js';
   import type { Character } from './core.js';
   import { createStationInteraction } from './station-interaction.js';
-  import { createWindingPath, type TrailDestination, type TrailGesture, type TrailStation, type WindingPath } from './winding-path.js';
+  import { createCustomPath, createWindingPath, type CustomWaypoint, type TrailDestination, type TrailGesture, type TrailStation, type WindingPath } from './winding-path.js';
   import { createWalkingPane, type PanePoint, type PaneStation, type WalkingPane } from './walking-pane.js';
   import SpawnEffect from './SpawnEffect.svelte';
 
@@ -16,7 +17,7 @@
   let {
     actor, station, finish, paint, loadGesture, speed = 1, onPhaseChange,
     paused = false, showAgent = true, still = false, reducedMotion,
-    label, ...layout
+    label, path, smoothing = 0, behavior, editable = false, onStationMove, onStationSelect, ...layout
   }: Layout & {
     actor: Character;
     /** Live multiplier applied to both walking distance and stride rate. */
@@ -31,6 +32,12 @@
     still?: boolean;
     reducedMotion?: boolean;
     label?: string;
+    path?: readonly CustomWaypoint[];
+    smoothing?: number;
+    behavior?: Partial<CompanionBehavior>;
+    editable?: boolean;
+    onStationMove?: (id: string, position: { at: number } | CustomWaypoint) => void;
+    onStationSelect?: (id: string) => void;
   } = $props();
   const controlsId = $props.id();
   const reduced = $derived(reducedMotion ?? prefersReducedMotion.current);
@@ -49,6 +56,7 @@
   let arrived = $state(false);
   let active = $state.raw<TrailStation>();
   let resume = () => {};
+  let updateGeometry = () => {};
   let go = (_to: number | string | PanePoint, _event = 'click') => {};
   let actionFrame = $state.raw<ActionFrame>();
   const spawning = $derived(actionFrame?.name === 'spawn');
@@ -65,8 +73,12 @@
   function select(event: MouseEvent, to: number | string | PanePoint) {
     // The browser sends two clicks before dblclick. Let the first start
     // walking immediately and let dblclick replace that destination.
+    if (editable) {
+      if (typeof to === 'string' && event.type === 'click' && event.detail === 0) onStationSelect?.(to);
+      return;
+    }
     if (event.type === 'click' && event.detail === 2) return;
-    go(to, event.shiftKey ? 'dblclick' : event.type);
+    go(to, event.shiftKey && behavior?.spawn !== 'disabled' ? 'dblclick' : event.type);
   }
 
   function clickPath(event: MouseEvent) {
@@ -112,17 +124,68 @@
     go(Math.max(0, Math.min(route.length, choices[event.key])));
   }
 
-  // Recreate owned resources only when the host configuration changes.
+  type StationDrag = {
+    id: string;
+    pointerId: number;
+    startX: number;
+    startY: number;
+    x: number;
+    y: number;
+    position?: { at: number } | CustomWaypoint;
+  };
+  let drag = $state.raw<StationDrag>();
+
+  function startDrag(event: PointerEvent, id: string, x: number, y: number) {
+    if (!editable || event.button !== 0 || drag) return;
+    const button = event.currentTarget as HTMLButtonElement;
+    button.setPointerCapture(event.pointerId);
+    drag = { id, pointerId: event.pointerId, startX: event.clientX - x, startY: event.clientY - y, x, y };
+    onStationSelect?.(id);
+  }
+
+  function moveDrag(event: PointerEvent) {
+    if (!editable || drag?.pointerId !== event.pointerId) return;
+    const x = event.clientX - drag.startX, y = event.clientY - drag.startY;
+    if (!drag.position && Math.hypot(x - drag.x, y - drag.y) < 3) return;
+    if (pane) {
+      const point = pane.point(x, y);
+      drag = { ...drag, ...point, position: { x: point.x / pane.width, y: point.y / pane.height } };
+    } else if (route) {
+      const d = route.nearest(x, y);
+      drag = { ...drag, ...route.point(d), position: { at: d / route.length } };
+    }
+  }
+
+  function endDrag(event: PointerEvent) {
+    if (drag?.pointerId !== event.pointerId) return;
+    if (event.type === 'pointerup') moveDrag(event);
+    const completed = drag;
+    drag = undefined;
+    if (editable && event.type === 'pointerup' && completed?.position)
+      onStationMove?.(completed.id, completed.position);
+  }
+
   $effect(() => {
     const character = actor;
-    const config: Layout = layout.mode === 'pane'
-      ? { mode: 'pane', stations: layout.stations }
-      : { mode: 'trail', stations: layout.stations };
     const visible = showAgent;
-    return untrack(() => mount(character, config, visible));
+    const gesture = loadGesture;
+    return untrack(() => mount(character, visible, gesture));
   });
 
-  function mount(character: Character, config: Layout, visible: boolean) {
+  $effect(() => {
+    // Read the geometry inputs here to keep renderer ownership independent.
+    actor; showAgent; loadGesture; smoothing; paint; ground;
+    path?.forEach(point => { point.x; point.y; });
+    if (layout.mode === 'pane') {
+      layout.stations?.forEach(station => { station.id; station.x; station.y; });
+    } else {
+      layout.stations?.forEach(station => { station?.id; station?.at; station?.fraction; });
+    }
+    untrack(updateGeometry);
+  });
+
+  function mount(character: Character, visible: boolean, gestureLoader?: () => Promise<TrailGesture>) {
+    drag = undefined;
     failed = loaded = manual = arrived = false;
     target = active = actionFrame = route = pane = undefined;
     const controller = new AbortController();
@@ -141,12 +204,25 @@
     const vertical = character.verticalSpeedMultiplier ?? 1;
     let settling = 0;
     let previousTop: number | undefined;
+    let automaticStation: string | undefined;
+
+    function visibleStations(top: number) {
+      return (pane ?? route)?.stops.filter(stop => stop.y >= top && stop.y <= top + innerHeight) ?? [];
+    }
+
+    function deferAutomaticSelection(preferred?: string) {
+      if (!behavior?.autoInteract || previousTop === undefined) return;
+      const candidates = visibleStations(previousTop);
+      automaticStation = candidates.find(stop => stop.station.id === preferred)?.station.id
+        ?? candidates.find(stop => stop.station.id === automaticStation)?.station.id
+        ?? candidates[0]?.station.id;
+    }
 
     async function load() {
       loading = true;
       try {
         const [{ createWalker }, gesture] = await Promise.all([
-          import('./winding-walker.js'), loadGesture?.()
+          import('./winding-walker.js'), gestureLoader?.()
         ]);
         if (signal.aborted || !canvas) return;
         walker = await createWalker(canvas, signal, character, gesture);
@@ -189,15 +265,20 @@
     });
 
     go = (to, event = 'click') => {
-      if ((!route && !pane) || paused || !interactive) return;
+      if ((!route && !pane) || paused || !interactive || editable) return;
       // A scroll event queued before this input must not cancel the new action.
       previousTop = -overlay.getBoundingClientRect().top;
-      const next = typeof to === 'string' ? approach(to) : typeof to === 'number' ? onTrail({ d: to }) : to;
-      if (next) actions.emit(event, next, reduced);
+      const next: Destination | undefined = typeof to === 'string' ? approach(to)
+        : typeof to === 'number' ? onTrail({ d: to }) : to;
+      if (next && (event !== 'dblclick' || behavior?.spawn !== 'disabled')) {
+        deferAutomaticSelection(next.station?.id);
+        actions.emit(event, next, reduced);
+      }
     };
 
     playHere = action => {
       if (!route && !pane) return;
+      deferAutomaticSelection();
       actions.cancel();
       actionFrame = undefined;
       setTarget({ x: cursor.x, y: cursor.y, d: cursor.d }, true);
@@ -222,7 +303,10 @@
           }
         } else if (manual) {
           settling += dt;
-          if (settling >= .65) manual = false;
+          if (settling >= .65) {
+            manual = false;
+            if (behavior?.autoInteract) scroll();
+          }
         }
         return;
       }
@@ -276,7 +360,7 @@
         // gets close to the viewport. The route can span the whole page.
         const screenY = y - (previousTop ?? 0);
         if (screenY >= -size && screenY <= innerHeight + size) {
-          walker.draw(dx, dy, dt, !arrived && !spawning, interaction?.current, interaction?.progress ?? 0, pace);
+          walker.draw(dx, dy, dt, !arrived && !spawning, interaction?.current, interaction?.progress ?? 0, pace, behavior?.idle !== 'still');
           loaded = true;
         }
         if (arrived && !active && !spawning && moving) {
@@ -312,8 +396,27 @@
       const bottom = top + innerHeight;
       const scrolled = previousTop !== undefined && Math.abs(top - previousTop) > .5;
       previousTop = top;
-      // Resuming a dialog or loading the model must not discard a click.
-      if (!moving || (manual && !scrolled)) return wake();
+      // Keep explicit actions during automatic station selection and on non-scroll updates.
+      if (!moving || (manual && (!scrolled || behavior?.autoInteract || behavior?.scroll === 'stay'))) return wake();
+      if (behavior?.autoInteract && !editable) {
+        const visibleStops = visibleStations(top);
+        if (visibleStops.some(stop => stop.station.id === automaticStation)) {
+          if (target && (!arrived || active || (cursor.y >= top + size * .8 && cursor.y <= bottom))) return wake();
+        } else {
+          const nextStation = visibleStops[0]?.station.id;
+          const next = nextStation ? approach(nextStation) : undefined;
+          if (next) {
+            automaticStation = nextStation;
+            actions.cancel();
+            actionFrame = undefined;
+            return setTarget(next, false);
+          }
+          automaticStation = undefined;
+        }
+      } else {
+        automaticStation = undefined;
+      }
+      if (behavior?.scroll === 'stay' && target) return wake();
       const next = pane ? pane.rest(cursor, top, bottom) : onTrail(route?.rest(cursor.d!, size, top, bottom));
       if ((active || actions.current) && next && samePosition(next, cursor)) return wake();
       actions.cancel();
@@ -324,27 +427,41 @@
       const bounds = overlay.getBoundingClientRect();
       if (!bounds.width || !bounds.height) return;
       size = figure?.offsetWidth ?? 0;
-      if (config.mode === 'pane') {
+      if (layout.mode === 'pane') {
         const previous = pane;
-        const next = createWalkingPane(bounds.width, bounds.height, config.stations, size, vertical);
+        const next = createWalkingPane(bounds.width, bounds.height, layout.stations, size, vertical);
         const scale = (p: Position) => previous
           ? next.point(p.x * next.width / previous.width, p.y * next.height / previous.height)
           : next.start;
+        route = undefined;
         pane = next;
         cursor = scale(cursor);
-        if (manual && target) target = target.station ? approach(target.station.id) : scale(target);
+        if (target) target = target.station ? approach(target.station.id) : scale(target);
       } else {
         const heights = rows.map(row => Math.round(row.getBoundingClientRect().top - bounds.top));
-        if (!heights.length || heights.some((y, i) => i > 0 && y <= heights[i - 1])) return;
-        const next = createWindingPath(bounds.width, heights, config.stations, vertical);
+        if (!path && (!heights.length || heights.some((y, i) => i > 0 && y <= heights[i - 1]))) {
+          pane = route = undefined;
+          setTarget(undefined, false);
+          return;
+        }
+        const next = path
+          ? createCustomPath(bounds.width, bounds.height, path,
+            layout.stations?.filter((station): station is TrailStation => !!station), smoothing, vertical)
+          : createWindingPath(bounds.width, heights, layout.stations, vertical);
         const ratio = route ? next.length / route.length : 1;
         const d = route ? cursor.d! * ratio : next.start;
+        pane = undefined;
         route = next;
         cursor = onTrail({ d })!;
-        if (manual && target) target = target.station ? approach(target.station.id) : onTrail({ d: target.d! * ratio });
+        if (target) target = target.station ? approach(target.station.id) : onTrail({ d: (target.d ?? 0) * ratio });
         if (ground) paint?.(ground, route, bounds.width, bounds.height);
       }
-      if (manual && target && (arrived || actions.current?.name === 'spawn')) cursor = target;
+      if (!target && (interaction || actions.current || manual)) {
+        actions.cancel();
+        actionFrame = undefined;
+        setTarget(undefined, false);
+      }
+      if (target && (arrived || actions.current?.name === 'spawn')) cursor = target;
       scroll();
     }
     resume = scroll;
@@ -352,17 +469,15 @@
     observer.observe(stage);
     observer.observe(overlay);
     rows.forEach(row => observer.observe(row.parentElement!));
-    if (config.mode === 'pane') {
-      stage.addEventListener('click', moveInPane, { signal });
-      stage.addEventListener('dblclick', moveInPane, { signal });
-    }
+    stage.addEventListener('click', moveInPane, { signal });
+    stage.addEventListener('dblclick', moveInPane, { signal });
     window.addEventListener('resize', scroll, { signal });
     window.addEventListener('scroll', scroll, { passive: true, signal });
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) stopFrames();
       else wake();
     }, { signal });
-    measure();
+    updateGeometry = measure;
     return () => {
       actions.cancel();
       interaction?.cancel();
@@ -373,11 +488,15 @@
     };
   }
   $effect(() => {
+    if (!editable) drag = undefined;
+  });
+  $effect(() => {
+    behavior?.idle; behavior?.scroll; behavior?.autoInteract; editable;
     if (moving) untrack(resume);
   });
 </script>
 
-<div class="route" class:free={layout.mode === 'pane'} class:paused bind:this={overlay}>
+<div class="route" class:free={layout.mode === 'pane'} class:paused class:editable bind:this={overlay}>
   {#if paint && layout.mode !== 'pane'}
     <canvas class="ground" aria-hidden="true" bind:this={ground}></canvas>
   {:else if route}
@@ -387,13 +506,13 @@
     </svg>
   {/if}
   {#if route || pane}
-    {#if interactive}
+    {#if interactive && !editable}
       {#if pane}
         <button class="pane-control" type="button" aria-describedby={controlsId}
           onkeydown={moveByKey} onclick={() => go(target ?? pane!.start, 'dblclick')}>
           {label ?? 'Move companion'}
         </button>
-        <span id={controlsId} hidden>Use the arrow keys to walk and Enter to spawn.</span>
+        <span id={controlsId} hidden>{behavior?.spawn === 'disabled' ? 'Use the arrow keys to walk.' : 'Use the arrow keys to walk and Enter to spawn.'}</span>
       {:else if route}
         <svg class="hit" width="100%" height="100%">
           <polyline points={pathPoints} fill="none" stroke="transparent" stroke-width="36"
@@ -402,7 +521,7 @@
             aria-describedby={controlsId}
             aria-valuenow={Math.round(100 * (target?.d ?? route.start) / route.length)}
             onclick={clickPath} ondblclick={clickPath} onkeydown={moveByKey}>
-            <desc id={controlsId}>Click to walk. Double-click to spawn, or use the arrow keys and press Enter.</desc>
+            <desc id={controlsId}>{behavior?.spawn === 'disabled' ? 'Click or use the arrow keys to walk.' : 'Click to walk. Double-click to spawn, or use the arrow keys and press Enter.'}</desc>
           </polyline>
         </svg>
       {/if}
@@ -410,16 +529,19 @@
         <div class="marker" aria-hidden="true" style:left={target.x + 'px'} style:top={target.y + 'px'}></div>
       {/if}
     {/if}
-    {#each pane?.stops ?? route?.stops ?? [] as stop}
-      <button type="button" class="prop" data-station={stop.station.id} disabled={!interactive}
+    {#each pane?.stops ?? route?.stops ?? [] as stop (stop.station.id)}
+      {@const preview = drag?.id === stop.station.id ? drag : stop}
+      <button type="button" class="prop" data-station={stop.station.id} disabled={!interactive && !editable}
         class:chosen={target?.station?.id === stop.station.id && !arrived && !spawning}
-        aria-label={stop.station.label} title={interactive ? stop.station.label : undefined}
-        style:left={stop.x + 'px'} style:top={stop.y + 'px'}
+        aria-label={stop.station.label} title={interactive || editable ? stop.station.label : undefined}
+        style:left={preview.x + 'px'} style:top={preview.y + 'px'}
+        onpointerdown={event => startDrag(event, stop.station.id, stop.x, stop.y)}
+        onpointermove={moveDrag} onpointerup={endDrag} onpointercancel={endDrag} onlostpointercapture={endDrag}
         onclick={event => select(event, stop.station.id)} ondblclick={event => select(event, stop.station.id)}>
         {#if station}
-          {@render station(stop.station, active === stop.station)}
+          {@render station(stop.station, active?.id === stop.station.id)}
         {:else}
-          <span class:active={active === stop.station}>{stop.station.label}</span>
+          <span class:active={active?.id === stop.station.id}>{stop.station.label}</span>
         {/if}
       </button>
     {/each}
@@ -469,6 +591,8 @@
   .prop span.active { background:Highlight; color:HighlightText; }
   .prop:disabled { opacity:1; }
   .prop:enabled { pointer-events:auto; }
+  .editable .prop { touch-action:none; cursor:grab; }
+  .editable .prop:active { cursor:grabbing; }
   .prop:enabled:hover, .prop.chosen, .prop:focus-visible { filter:drop-shadow(0 0 4px #ffbf55); }
   .walker { position:absolute; top:0; left:0; width:var(--size); aspect-ratio:1; }
   .walker canvas, img { position:absolute; width:100%; left:-50%; }

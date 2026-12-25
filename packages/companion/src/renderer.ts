@@ -48,7 +48,7 @@ export async function loadActor(actor: Character, signal: AbortSignal) {
   async function parse() {
     const response = await fetch(actor.model, { signal });
     if (!response.ok) throw Error('Missing model');
-    const path = new URL('.', response.url).href;
+    const path = response.url.startsWith('blob:') ? '' : new URL('.', response.url).href;
     if (!actor.gltf) return loader.parseAsync(await response.arrayBuffer(), path);
     const [description, buffer] = await Promise.all([actor.gltf(), response.blob()]);
     signal.throwIfAborted();

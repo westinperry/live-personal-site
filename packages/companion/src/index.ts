@@ -7,3 +7,5 @@ export { default as WindingTrail } from './WindingTrail.svelte';
 export * from './winding-path.js';
 export { createStationInteraction, type StationEvent, type StationStep } from './station-interaction.js';
 export * from './walking-pane.js';
+export * from './config.js';
+export * from './glb.js';
