@@ -2,6 +2,10 @@
 
 The default companion is BlockImagine’s Medieval Alchemist. The [model](../static/companion/models/Alchemist.glb) and [still pose](../static/companion/alchemist.webp) come from `07-alchemist` in the BlockImagine v2 voxel pack. The GLB includes its texture and walk, idle and potion inspection clips. The homepage works from a fresh checkout without the source ZIP. [Package API](../packages/companion/README.md) · [Model credits](../static/companion/models/CREDITS.md)
 
+## Playground
+
+Open **Playground** from the homepage or go to `/playground`. Choose an actor, try the trail or free movement, and change walk speed while the character moves. Select a clip and press **Play animation** to preview it in place. The controls only affect this scene. **Reset** restores the Alchemist at normal speed on the trail.
+
 ## Optional beach character preview
 
 The preview also offers the [earlier beach character](companion-review/beach.webm) when its prepared files are available. The development server, validation and app build prepare the beach character if the original `lowpoly.zip` and `animations.zip` are in `char/`. These licensed archives and their generated model data are excluded from Git. Run `npm run companion:prepare` to force regeneration.

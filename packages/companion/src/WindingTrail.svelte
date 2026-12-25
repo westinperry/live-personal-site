@@ -14,11 +14,14 @@
   type Position = PanePoint & { d?: number };
   type Destination = Position & { station?: TrailStation; facing?: number };
   let {
-    actor, station, finish, paint, loadGesture,
+    actor, station, finish, paint, loadGesture, speed = 1, onPhaseChange,
     paused = false, showAgent = true, still = false, reducedMotion,
     label, ...layout
   }: Layout & {
     actor: Character;
+    /** Live multiplier applied to both walking distance and stride rate. */
+    speed?: number;
+    onPhaseChange?: (phase: 'still' | 'spawning' | 'walking' | 'acting' | 'idle' | 'failed') => void;
     station?: Snippet<[TrailStation, boolean]>;
     finish?: Snippet;
     paint?: (canvas: HTMLCanvasElement, path: WindingPath, width: number, height: number) => void;
@@ -49,6 +52,14 @@
   let go = (_to: number | string | PanePoint, _event = 'click') => {};
   let actionFrame = $state.raw<ActionFrame>();
   const spawning = $derived(actionFrame?.name === 'spawn');
+  const pace = $derived(Number.isFinite(speed) && speed > 0 ? speed : 1);
+  const phase = $derived(!target ? 'still' : spawning ? 'spawning' : !arrived ? 'walking' : active ? 'acting' : 'idle');
+  $effect(() => { onPhaseChange?.(failed ? 'failed' : phase); });
+  let playHere = (_action: TrailStation) => {};
+  /** Start an interaction where the character is standing, without travel. */
+  export function playInteraction(action: TrailStation) {
+    if (interactive && !paused) playHere(action);
+  }
   let pathPoints = $derived(route?.points.map(p => Math.round(p.x) + ',' + Math.round(p.y)).join(' '));
 
   function select(event: MouseEvent, to: number | string | PanePoint) {
@@ -185,6 +196,18 @@
       if (next) actions.emit(event, next, reduced);
     };
 
+    playHere = action => {
+      if (!route && !pane) return;
+      actions.cancel();
+      actionFrame = undefined;
+      setTarget({ x: cursor.x, y: cursor.y, d: cursor.d }, true);
+      dx = 1;
+      dy = 0;
+      active = action;
+      interaction = createStationInteraction(action);
+      interaction.advance(0);
+    };
+
     function advance(dt: number) {
       if (!target || !walker) return;
       // The same clock drives the burst and the station gesture, so a
@@ -203,7 +226,7 @@
         }
         return;
       }
-      const step = walker.speed * size * dt;
+      const step = walker.speed * pace * size * dt;
       if (pane) {
         dx = target.x - cursor.x;
         dy = target.y - cursor.y;
@@ -253,7 +276,7 @@
         // gets close to the viewport. The route can span the whole page.
         const screenY = y - (previousTop ?? 0);
         if (screenY >= -size && screenY <= innerHeight + size) {
-          walker.draw(dx, dy, dt, !arrived && !spawning, interaction?.current, interaction?.progress ?? 0);
+          walker.draw(dx, dy, dt, !arrived && !spawning, interaction?.current, interaction?.progress ?? 0, pace);
           loaded = true;
         }
         if (arrived && !active && !spawning && moving) {
@@ -409,7 +432,7 @@
   {/if}
   {#if showAgent}
     <div class="walker" aria-hidden="true" data-target={target?.station?.id} data-interacting={active?.id} data-failed={failed}
-      data-phase={!target ? 'still' : spawning ? 'spawning' : !arrived ? 'walking' : active ? 'acting' : 'idle'} bind:this={figure}>
+      data-phase={phase} bind:this={figure}>
       <SpawnEffect progress={spawning ? actionFrame?.progress : undefined}>
         <canvas bind:this={canvas} hidden={!loaded}></canvas>
         {#if !loaded}<img src={actor.art} alt="" />{/if}

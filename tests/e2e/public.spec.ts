@@ -8,7 +8,7 @@ for (const width of [1280, 390, 320]) {
     await expect(page).toHaveURL('/');
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Westin Perry.');
     const nav = page.getByRole('navigation', { name: 'Main navigation' });
-    await expect(nav.getByRole('link')).toHaveText(['Projects', 'Photos', 'Contact', 'Log in']);
+    await expect(nav.getByRole('link')).toHaveText(['Projects', 'Photos', 'Contact', 'Playground', 'Log in']);
     await nav.getByRole('button', { name: 'About' }).click();
     const about = page.getByRole('dialog', { name: 'About me' });
     await expect(about).toBeVisible();

@@ -5,6 +5,7 @@
     compact?: boolean; about?: () => void; hasContact?: boolean
   } = $props();
 
+  const playground = $derived(page.route.id === '/playground');
   let ready = $state(false);
   onMount(() => { ready = true; });
 
@@ -23,11 +24,18 @@
     </svg>
   </a>
   <nav aria-label="Main navigation">
-    {#if !compact}
-      <button disabled={!ready} onclick={about}>About</button>
-      <a href="#projects">Projects</a>
-      <a href="#photos">Photos</a>
-      {#if hasContact}<a href="#contact">Contact</a>{/if}
+    {#if !compact || playground}
+      <div class="tabs">
+        {#if playground}
+          <a href="/">Home</a>
+        {:else}
+          <button disabled={!ready} onclick={about}>About</button>
+          <a href="#projects">Projects</a>
+          <a href="#photos">Photos</a>
+          {#if hasContact}<a href="#contact">Contact</a>{/if}
+        {/if}
+        <a href="/playground" aria-current={playground ? 'page' : undefined}>Playground</a>
+      </div>
     {/if}
     <button disabled={!ready} class="toggle" title="Switch between sunrise and sunset" onclick={toggleTheme}>
       <span class="sun" title="Switch to sunrise">
@@ -62,9 +70,10 @@
   header, nav, .login-link, .mark, .toggle { display:flex; align-items:center; }
   header { height:var(--header); padding-inline:var(--pad); justify-content:space-between; position:relative; z-index:3; }
   nav { gap:clamp(18px,2.5vw,46px); font-size:.94rem; font-weight:500; }
+  .tabs { display:flex; align-items:center; gap:inherit; }
   button { padding:0; border:none; color:inherit; background:none; }
   a { text-decoration:none; }
-  a:hover, button:hover { color:var(--violet); }
+  a[aria-current=page], a:hover, button:hover { color:var(--violet); }
   .login-link { gap:9px; border:1px solid var(--border); background:var(--panel); padding:8px 14px; border-radius:6px; white-space:nowrap; }
   .login-link svg { width:15px; }
   .toggle { padding:8px; margin:-6px; }
@@ -81,6 +90,15 @@
     .toggle svg { width:18px; height:18px; }
     .login-link { padding:6px 8px; }
     .login-link svg { display:none; }
+  }
+  @media(max-width:510px) {
+    header:not(.compact) { padding-bottom:25px; }
+    header:not(.compact) nav { font-size:clamp(12px,3.35vw,14px); gap:16px; }
+    header:not(.compact) .tabs {
+      position:absolute; inset:auto 4vw 0; justify-content:space-between;
+      gap:0; line-height:28px;
+    }
+    header:not(.compact) .login-link { padding:4px 9px; }
   }
   @media(max-width:350px) {
     header { padding-inline:3vw; }

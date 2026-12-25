@@ -56,7 +56,7 @@ export async function createWalker(
     .map(joint => ({ joint, saved: joint.quaternion.clone() }));
   return {
     speed: actor.speed * pace / (view.top - view.bottom),
-    draw(dx: number, dy: number, elapsed: number, walking: boolean, station: TrailStation | undefined, progress: number) {
+    draw(dx: number, dy: number, elapsed: number, walking: boolean, station: TrailStation | undefined, progress: number, speed = 1) {
       const clipKey = station?.clip;
       const clip = clipKey && actor.clips[clipKey] ? clipKey : undefined;
       rig.blend(walking ? 'walk' : clip ?? 'idle');
@@ -71,7 +71,7 @@ export async function createWalker(
           ? Math.atan2(dx, dy) : (Math.sign(dx) || 1) * (station?.yaw ?? 1.45);
       const turn = facing - rig.body.rotation.y;
       rig.body.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * (1 - Math.exp(-elapsed * (idle ? 3.5 : 14)));
-      rig.mixer.update(walking ? elapsed * pace : elapsed);
+      rig.mixer.update(walking || clip === 'walk' ? elapsed * pace * speed : elapsed);
       if (!walking) {
         for (const { joint, saved } of adjusted) saved.copy(joint.quaternion);
         if (station) (station.gesture ?? gesture)?.(pose, station, Math.sign(dx) || 1, progress);

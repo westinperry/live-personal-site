@@ -91,6 +91,12 @@ A `PaneStation` uses `x` and `y` from 0 to 1 relative to the parent’s top-left
 
 For custom renderers, `createWalkingPane(width, height, stations, characterSize, verticalSpeedMultiplier)` returns positions in CSS pixels and exposes `point`, `step`, `approach` and `rest`.
 
+## Live controls
+
+On `WindingTrail`, the optional `speed` multiplier changes travel and stride rate together without reloading the model. It defaults to 1. Use `onPhaseChange` to observe `still`, `spawning`, `walking`, `acting`, `idle` or `failed`.
+
+With a component reference from `bind:this={companion}`, call `companion.playInteraction({ id: 'preview', label: 'Wave', clip: 'hello', duration: 2 })` to interrupt travel and play an action at the character’s current position. It accepts the same steps, gestures and callbacks as a station. It works in either movement mode.
+
 ## Station interactions
 
 Use a single `clip` and `duration` for a simple action. For a sequence, give the station a `steps` array. The same configuration works on the trail and the pane. For example, a robot can turn toward a visitor, wave, and update the page as the wave starts.

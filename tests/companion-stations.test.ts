@@ -37,11 +37,11 @@ it('supports a single station duration and idempotent cancellation', () => {
 });
 
 it('rejects empty steps and invalid durations in both layouts', () => {
-  const bad = station({ steps: [] });
+  const bad = { id: 's', label: 'Station', steps: [] };
   expect(() => createWindingPath(300, [50], [bad])).toThrow(/empty/);
   expect(() => createWalkingPane(300, 200, [{ ...bad, x: .5, y: .5 }])).toThrow(/empty/);
   expect(() => createWindingPath(300, [50], [station({ steps: [{ duration: Infinity }] })])).toThrow(/finite/);
-  expect(() => createWalkingPane(300, 200, [{ ...station({ steps: [{ duration: 0 }] }), x: .5, y: .5 }])).toThrow(/finite/);
+  expect(() => createWalkingPane(300, 200, [{ ...bad, steps: [{ duration: 0 }], x: .5, y: .5 }])).toThrow(/finite/);
 });
 
 it('restores station defaults between steps and preserves the callback source', () => {
